@@ -4,13 +4,69 @@ import time
 # 1. 페이지 기본 설정
 st.set_page_config(page_title="무너지면 다시 짓는 건축가", page_icon="🏗️", layout="centered")
 
-# 2. 커스텀 CSS
+# 2. 커스텀 CSS (건축 설계 책상/모눈종이 배경 + HUD 잘림 방지 + 팝업)
 st.markdown("""
 <style>
+/* 전체 배경: 건축가의 설계 책상(모눈종이 그리드) 느낌 */
+.stApp {
+    background-color: #f4efe6;
+    background-image:
+        linear-gradient(rgba(139, 115, 85, 0.14) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(139, 115, 85, 0.14) 1px, transparent 1px),
+        linear-gradient(rgba(139, 115, 85, 0.06) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(139, 115, 85, 0.06) 1px, transparent 1px);
+    background-size: 60px 60px, 60px 60px, 12px 12px, 12px 12px;
+}
+/* 메인 작업 영역: 책상 위에 올려진 깔끔한 도면 종이 느낌 */
+.block-container {
+    background: rgba(255, 253, 249, 0.96);
+    border: 2px solid #d6cbb9;
+    border-radius: 18px;
+    padding: 2rem 2.2rem !important;
+    margin-top: 1.5rem;
+    margin-bottom: 2rem;
+    box-shadow: 0 12px 32px rgba(92, 74, 52, 0.12);
+    max-width: 780px;
+}
+/* 사이드바: 건축가 수첩 느낌 */
+section[data-testid="stSidebar"] {
+    background-color: #ebe3d5;
+    border-right: 2px solid #d6cbb9;
+}
+/* 상단 HUD (잘림 방지 flex 레이아웃) */
+.hud-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+    background: #1e293b;
+    color: #f8fafc;
+    padding: 12px 16px;
+    border-radius: 12px;
+    margin-bottom: 14px;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.15);
+}
+.hud-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 82px;
+    flex: 1;
+}
+.hud-label {
+    font-size: 0.72rem;
+    color: #94a3b8;
+    margin-bottom: 2px;
+}
+.hud-value {
+    font-size: 1.05rem;
+    font-weight: 800;
+    white-space: nowrap;
+}
 .info-card {
     background: linear-gradient(135deg, #f8fafc 0%, #eef2f6 100%);
-    border-left: 5px solid #3b82f6;
-    padding: 18px 22px;
+    border-left: 5px solid #2563eb;
+    padding: 16px 20px;
     border-radius: 12px;
     margin-bottom: 14px;
     box-shadow: 0 2px 8px rgba(0,0,0,0.05);
@@ -22,7 +78,7 @@ st.markdown("""
     border-radius: 10px;
     margin-bottom: 16px;
     color: #713f12;
-    font-size: 0.95rem;
+    font-size: 0.94rem;
 }
 .result-card-success {
     background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
@@ -44,16 +100,16 @@ st.markdown("""
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    padding: 6px 12px;
+    padding: 5px 10px;
     border-radius: 8px;
     background: #ffffff;
     border: 1px solid #e2e8f0;
-    font-size: 0.85rem;
-    margin-top: 6px;
+    font-size: 0.82rem;
+    margin-top: 4px;
 }
 .swatch-color {
-    width: 16px;
-    height: 16px;
+    width: 15px;
+    height: 15px;
     border-radius: 4px;
     border: 1px solid rgba(0,0,0,0.15);
 }
@@ -75,13 +131,13 @@ st.markdown("""
     color: white;
 }
 .splash-title {
-    font-size: 4rem;
+    font-size: 3.8rem;
     font-weight: 900;
     margin-bottom: 10px;
     text-shadow: 0 4px 20px rgba(0,0,0,0.25);
 }
 .splash-sub {
-    font-size: 1.4rem;
+    font-size: 1.35rem;
     font-weight: 600;
 }
 @keyframes fadeIn {
@@ -212,7 +268,7 @@ def get_material_pattern(material):
             '</pattern>'
         )
 
-# 5. 스테이지 1~8 데이터 정의
+# 5. 스테이지 1~8 데이터 정의 (Stage 3부터 창문 자재 추가!)
 TOTAL_STAGES = 8
 
 STAGES = {
@@ -226,7 +282,8 @@ STAGES = {
         "options": {
             "roof": ["박공지붕 (경사형)", "평지붕 (미니멀)"],
             "coating": ["무코팅 (자연 그대로)", "기본 방수 코팅"],
-            "structure": ["기본 목조/조적 구조", "철근 콘크리트 기초"]
+            "structure": ["기본 목조/조적 구조", "철근 콘크리트 기초"],
+            "window": None
         }
     },
     2: {
@@ -239,20 +296,22 @@ STAGES = {
         "options": {
             "roof": ["박공지붕 (경사형)", "평지붕 (미니멀)"],
             "coating": ["무코팅 (자연 그대로)", "기본 방수 코팅", "특수 발수·방청 코팅"],
-            "structure": ["기본 목조/조적 구조", "철근 콘크리트 기초"]
+            "structure": ["기본 목조/조적 구조", "철근 콘크리트 기초"],
+            "window": None
         }
     },
     3: {
         "name": "Stage 3. 산성비가 잦은 도심 속 현대미술관",
         "title_reward": "Lv.4 도시 건축가",
         "unlock_reward": ["알루미늄 패널"],
-        "env": "산성비(pH 4.2), 대기오염, 세련된 외관 필수",
+        "env": "산성비(pH 4.2), 대기오염, 세련된 외관 & 채광 필수",
         "goal": "산성비에 녹거나 얼룩지지 않는 미술관을 완성하세요!",
-        "hint": "'내산성 보호 코팅'을 선택하고, 산성비와 반응하는 대리석과 코르텐강은 피하세요.",
+        "hint": "'내산성 보호 코팅' + 대리석/코르텐강 제외 + 창문은 '강화유리' 또는 '이중 복층유리'를 쓰세요!",
         "options": {
             "roof": ["박공지붕 (경사형)", "평지붕 (미니멀)", "곡선 돔 지붕"],
             "coating": ["무코팅 (자연 그대로)", "특수 발수·방청 코팅", "내산성 보호 코팅"],
-            "structure": ["기본 목조/조적 구조", "철근 콘크리트 기초"]
+            "structure": ["기본 목조/조적 구조", "철근 콘크리트 기초"],
+            "window": ["일반 단판유리", "강화유리", "이중 복층유리(페어글라스)"]
         }
     },
     4: {
@@ -260,12 +319,13 @@ STAGES = {
         "title_reward": "Lv.5 중견 건축가",
         "unlock_reward": ["강화유리(로이유리)"],
         "env": "엄청난 폭설, 영하~영상 일교차(동결융해), 강풍",
-        "goal": "눈 무게로 무너지지 않고 외벽이 갈라지지 않는 숙소를 지으세요!",
-        "hint": "평지붕과 무코팅, 기본 목조/조적 구조는 모두 위험합니다. 경사/돔 지붕과 코팅, 보강 기초를 쓰세요.",
+        "goal": "눈 무게로 무너지지 않고 단열까지 잡은 숙소를 지으세요!",
+        "hint": "경사/돔 지붕 + 코팅 + 보강 기초 + 단열을 위한 '이중 복층유리' 또는 '로이(Low-E) 단열유리'!",
         "options": {
             "roof": ["박공지붕 (경사형)", "평지붕 (미니멀)", "곡선 돔 지붕"],
             "coating": ["무코팅 (자연 그대로)", "특수 발수·방청 코팅", "내산성 보호 코팅"],
-            "structure": ["기본 목조/조적 구조", "철근 콘크리트 기초", "내진·강풍 보강 골조"]
+            "structure": ["기본 목조/조적 구조", "철근 콘크리트 기초", "내진·강풍 보강 골조"],
+            "window": ["일반 단판유리", "강화유리", "이중 복층유리(페어글라스)", "로이(Low-E) 단열유리"]
         }
     },
     5: {
@@ -273,12 +333,13 @@ STAGES = {
         "title_reward": "Lv.6 기후 건축가",
         "unlock_reward": [],
         "env": "50°C 폭염, 강한 자외선(UV), 모래바람, 극심한 일교차",
-        "goal": "열기를 차단하고 자외선에 변색되지 않는 사막 리조트를 지으세요!",
-        "hint": "'UV 차단·열반사 코팅'이 필수! 열을 흡수하거나 갈라지는 코르텐강·구리·목재는 피하세요.",
+        "goal": "열기와 자외선을 완벽 차단하는 사막 리조트를 지으세요!",
+        "hint": "'UV 차단·열반사 코팅' + '로이(Low-E) 단열유리' 필수! 코르텐강·구리·목재는 피하세요.",
         "options": {
             "roof": ["박공지붕 (경사형)", "평지붕 (미니멀)", "곡선 돔 지붕"],
             "coating": ["무코팅 (자연 그대로)", "특수 발수·방청 코팅", "UV 차단·열반사 코팅"],
-            "structure": ["기본 목조/조적 구조", "철근 콘크리트 기초", "내진·강풍 보강 골조"]
+            "structure": ["기본 목조/조적 구조", "철근 콘크리트 기초", "내진·강풍 보강 골조"],
+            "window": ["일반 단판유리", "강화유리", "이중 복층유리(페어글라스)", "로이(Low-E) 단열유리"]
         }
     },
     6: {
@@ -286,12 +347,13 @@ STAGES = {
         "title_reward": "Lv.7 구조 마스터",
         "unlock_reward": ["복합 단열 패널(SIP)"],
         "env": "규모 7.0 이상의 강진 위험, 연약 지반",
-        "goal": "무거운 석재 붕괴를 막고 지진파를 흡수하는 안전한 건물을 지으세요!",
-        "hint": "'내진·면진 보강 골조'를 쓰고, 무거운 벽돌·대리석·화강암 대신 가벼운 재료를 고르세요.",
+        "goal": "무거운 석재·유리 파편 붕괴를 막는 안전한 건물을 지으세요!",
+        "hint": "'내진·면진 보강 골조' + 가벼운 외장재(벽돌·대리석·화강암 제외) + 깨져도 안전한 '강화유리' 또는 '접합 안전유리'!",
         "options": {
             "roof": ["박공지붕 (경사형)", "평지붕 (미니멀)", "곡선 돔 지붕"],
             "coating": ["무코팅 (자연 그대로)", "기본 방수 코팅", "내진 탄성 코팅"],
-            "structure": ["기본 목조/조적 구조", "철근 콘크리트 기초", "내진·면진 보강 골조"]
+            "structure": ["기본 목조/조적 구조", "철근 콘크리트 기초", "내진·면진 보강 골조"],
+            "window": ["일반 단판유리", "강화유리", "접합 안전유리(비산방지)"]
         }
     },
     7: {
@@ -299,12 +361,13 @@ STAGES = {
         "title_reward": "Lv.8 스타 건축가",
         "unlock_reward": [],
         "env": "집중호우, 잦은 침수, 높은 습도, 강물 범람 위험",
-        "goal": "물이 차올라도 썩거나 무너지지 않는 강변 도서관을 지으세요!",
-        "hint": "'필로티(지면 이격) 구조'가 필수이며, 무코팅이나 목재는 물에 썩습니다.",
+        "goal": "물이 차올라도 썩거나 유리가 깨지지 않는 강변 도서관을 지으세요!",
+        "hint": "'필로티(지면 이격) 구조' + 방수 코팅 + 목재 제외 + 수압을 견디는 '접합 안전유리(비산방지)'!",
         "options": {
             "roof": ["박공지붕 (경사형)", "평지붕 (미니멀)", "곡선 돔 지붕"],
             "coating": ["무코팅 (자연 그대로)", "특수 발수·방청 코팅", "내산성 보호 코팅"],
-            "structure": ["철근 콘크리트 기초", "내진·면진 보강 골조", "필로티(지면 이격) 구조"]
+            "structure": ["철근 콘크리트 기초", "내진·면진 보강 골조", "필로티(지면 이격) 구조"],
+            "window": ["일반 단판유리", "이중 복층유리(페어글라스)", "접합 안전유리(비산방지)"]
         }
     },
     8: {
@@ -313,41 +376,144 @@ STAGES = {
         "unlock_reward": [],
         "env": "영하 50°C 혹한, 초속 40m 눈보라, 극심한 동결융해",
         "goal": "인류 최후의 극한 환경에서 살아남는 완벽한 연구기지를 완성하세요!",
-        "hint": "'복합 단열 패널(SIP)' + '곡선 돔 지붕' + '극한 방수·방청·단열 코팅' + '내진·강풍 보강 골조' 조합!",
+        "hint": "'복합 단열 패널(SIP)' + '곡선 돔 지붕' + '극한 방수·방청·단열 코팅' + '내진·강풍 보강 골조' + '방탄·삼중 극지유리'!",
         "options": {
             "roof": ["박공지붕 (경사형)", "평지붕 (미니멀)", "곡선 돔 지붕"],
             "coating": ["무코팅 (자연 그대로)", "UV 차단·열반사 코팅", "극한 방수·방청·단열 코팅"],
-            "structure": ["기본 목조/조적 구조", "철근 콘크리트 기초", "내진·강풍 보강 골조"]
+            "structure": ["기본 목조/조적 구조", "철근 콘크리트 기초", "내진·강풍 보강 골조"],
+            "window": ["일반 단판유리", "이중 복층유리(페어글라스)", "로이(Low-E) 단열유리", "방탄·삼중 극지유리"]
         }
     }
 }
 
-# 6. 동적 건축물 일러스트(SVG) 생성 함수 (무늬 패턴 적용)
-def generate_building_svg(stage, material, roof, is_failed=False):
+# 6. 동적 건축물 일러스트(SVG) 생성 함수 (무늬 + 코팅 광택 + 풍부한 배경)
+def generate_building_svg(stage, material, roof, coating, window=None, is_failed=False):
     mat = MATERIAL_STYLES.get(material, MATERIAL_STYLES["노출 콘크리트"])
     stroke_color = mat["stroke"]
     pattern_def = get_material_pattern(material)
 
-    bg_themes = {
-        1: ("#BAE6FD", "#E0F2FE", "#86EFAC"),
-        2: ("#38BDF8", "#E0F2FE", "#0284C7"),
-        3: ("#94A3B8", "#CBD5E1", "#64748B"),
-        4: ("#CBD5E1", "#F1F5F9", "#FFFFFF"),
-        5: ("#FBBF24", "#FEF3C7", "#D97706"),
-        6: ("#9CA3AF", "#E5E7EB", "#4B5563"),
-        7: ("#60A5FA", "#BFDBFE", "#1D4ED8"),
-        8: ("#1E293B", "#475569", "#F8FAFC"),
-    }
-    sky_top, sky_bot, ground = bg_themes.get(stage, bg_themes[1])
+    # 코팅 여부에 따른 광택 효과 레이어
+    is_coated = (coating != "무코팅 (자연 그대로)")
+    gloss_svg = ""
+    if is_coated:
+        gloss_svg = (
+            '<polygon points="122,132 185,132 145,218 122,218" fill="white" opacity="0.22"/>'
+            '<polygon points="195,132 215,132 175,218 155,218" fill="white" opacity="0.16"/>'
+            '<text x="272" y="143" font-size="11" fill="#FDE047" text-anchor="end">✨</text>'
+        )
+
+    # 창문 색상 (유리 종류에 따라 살짝 다른 틴트)
+    win_color = "#E0F2FE"
+    if window:
+        if "로이" in window:
+            win_color = "#99F6E4"  # 은은한 에메랄드 단열 코팅 느낌
+        elif "접합" in window or "방탄" in window:
+            win_color = "#93C5FD"  # 두껍고 튼튼한 블루 틴트
+        elif "강화" in window:
+            win_color = "#BAE6FD"
+
+    # 스테이지별 풍부한 배경 일러스트
+    if stage == 1:  # 교외
+        bg_sky = ("#7DD3FC", "#E0F2FE")
+        bg_art = (
+            '<circle cx="330" cy="48" r="22" fill="#FDE047"/>'
+            '<ellipse cx="90" cy="52" rx="34" ry="13" fill="white" opacity="0.88"/>'
+            '<ellipse cx="112" cy="46" rx="22" ry="10" fill="white" opacity="0.88"/>'
+            '<ellipse cx="120" cy="205" rx="140" ry="38" fill="#86EFAC"/>'
+            '<ellipse cx="300" cy="210" rx="140" ry="34" fill="#4ADE80"/>'
+            '<rect x="52" y="170" width="8" height="32" fill="#78350F"/>'
+            '<circle cx="56" cy="158" r="18" fill="#16A34A"/>'
+            '<rect x="336" y="176" width="7" height="28" fill="#78350F"/>'
+            '<circle cx="339" cy="166" r="15" fill="#15803D"/>'
+        )
+    elif stage == 2:  # 바닷가
+        bg_sky = ("#0EA5E9", "#BAE6FD")
+        bg_art = (
+            '<circle cx="70" cy="46" r="20" fill="#FEF08A"/>'
+            '<path d="M220 45 Q228 38 236 45 Q244 38 252 45" stroke="white" stroke-width="2" fill="none"/>'
+            '<path d="M270 62 Q276 57 282 62 Q288 57 294 62" stroke="white" stroke-width="1.8" fill="none"/>'
+            '<rect x="0" y="182" width="400" height="48" fill="#0284C7"/>'
+            '<path d="M0 198 Q25 191 50 198 T100 198 T150 198 T200 198 T250 198 T300 198 T350 198 T400 198" stroke="#E0F2FE" stroke-width="2" fill="none" opacity="0.7"/>'
+            '<rect x="65" y="185" width="270" height="45" fill="#D6D3D1"/>'
+        )
+    elif stage == 3:  # 도심 산성비
+        bg_sky = ("#64748B", "#CBD5E1")
+        bg_art = (
+            '<rect x="18" y="95" width="42" height="100" fill="#475569" opacity="0.65"/>'
+            '<rect x="66" y="120" width="35" height="75" fill="#334155" opacity="0.55"/>'
+            '<rect x="305" y="85" width="48" height="110" fill="#475569" opacity="0.65"/>'
+            '<rect x="358" y="115" width="32" height="80" fill="#334155" opacity="0.55"/>'
+            '<rect x="0" y="188" width="400" height="42" fill="#334155"/>'
+            '<line x1="80" y1="20" x2="70" y2="55" stroke="#BEF264" stroke-width="2"/>'
+            '<line x1="160" y1="15" x2="150" y2="50" stroke="#BEF264" stroke-width="2"/>'
+            '<line x1="270" y1="25" x2="260" y2="60" stroke="#BEF264" stroke-width="2"/>'
+            '<line x1="340" y1="12" x2="330" y2="45" stroke="#BEF264" stroke-width="2"/>'
+        )
+    elif stage == 4:  # 폭설 산악
+        bg_sky = ("#94A3B8", "#E2E8F0")
+        bg_art = (
+            '<polygon points="0,195 85,78 175,195" fill="#64748B"/>'
+            '<polygon points="64,108 85,78 106,108" fill="white"/>'
+            '<polygon points="225,195 320,68 400,195" fill="#475569"/>'
+            '<polygon points="295,102 320,68 345,102" fill="white"/>'
+            '<rect x="0" y="188" width="400" height="42" fill="#F8FAFC"/>'
+            '<circle cx="70" cy="40" r="4" fill="white"/>'
+            '<circle cx="150" cy="28" r="3.5" fill="white"/>'
+            '<circle cx="240" cy="36" r="4.5" fill="white"/>'
+            '<circle cx="330" cy="52" r="3" fill="white"/>'
+            '<circle cx="110" cy="95" r="3" fill="white"/>'
+        )
+    elif stage == 5:  # 사막
+        bg_sky = ("#F59E0B", "#FEF3C7")
+        bg_art = (
+            '<circle cx="325" cy="50" r="26" fill="#FEF08A" opacity="0.95"/>'
+            '<path d="M0 190 Q100 155 210 185 T400 175 L400 230 L0 230 Z" fill="#FCD34D"/>'
+            '<path d="M0 205 Q120 182 250 202 T400 192 L400 230 L0 230 Z" fill="#D97706" opacity="0.65"/>'
+            '<rect x="52" y="156" width="8" height="36" rx="4" fill="#15803D"/>'
+            '<path d="M52 170 Q42 170 42 160" stroke="#15803D" stroke-width="5" fill="none" stroke-linecap="round"/>'
+            '<path d="M60 164 Q70 164 70 154" stroke="#15803D" stroke-width="5" fill="none" stroke-linecap="round"/>'
+        )
+    elif stage == 6:  # 지진 다발지 도심
+        bg_sky = ("#6B7280", "#D1D5DB")
+        bg_art = (
+            '<rect x="25" y="100" width="40" height="90" fill="#4B5563" opacity="0.5"/>'
+            '<rect x="330" y="90" width="46" height="100" fill="#4B5563" opacity="0.5"/>'
+            '<rect x="0" y="188" width="400" height="42" fill="#374151"/>'
+            '<path d="M40 208 L68 198 L95 212 L118 202" stroke="#111827" stroke-width="2.5" fill="none"/>'
+            '<path d="M285 204 L315 214 L348 196 L375 210" stroke="#111827" stroke-width="2.5" fill="none"/>'
+        )
+    elif stage == 7:  # 강변 홍수
+        bg_sky = ("#3B82F6", "#BFDBFE")
+        bg_art = (
+            '<ellipse cx="100" cy="44" rx="42" ry="15" fill="#64748B" opacity="0.8"/>'
+            '<ellipse cx="280" cy="38" rx="48" ry="16" fill="#475569" opacity="0.8"/>'
+            '<rect x="0" y="182" width="400" height="48" fill="#1D4ED8"/>'
+            '<path d="M0 198 Q25 190 50 198 T100 198 T150 198 T200 198 T250 198 T300 198 T350 198 T400 198" stroke="#93C5FD" stroke-width="2" fill="none"/>'
+            '<line x1="65" y1="60" x2="55" y2="96" stroke="#DBEAFE" stroke-width="2"/>'
+            '<line x1="170" y1="50" x2="160" y2="86" stroke="#DBEAFE" stroke-width="2"/>'
+            '<line x1="295" y1="58" x2="285" y2="94" stroke="#DBEAFE" stroke-width="2"/>'
+        )
+    else:  # 극지방 빙하 (오로라 포함!)
+        bg_sky = ("#0F172A", "#334155")
+        bg_art = (
+            '<path d="M0 78 Q100 22 200 68 T400 42" stroke="#34D399" stroke-width="14" fill="none" opacity="0.28"/>'
+            '<path d="M0 90 Q120 40 240 80 T400 58" stroke="#38BDF8" stroke-width="10" fill="none" opacity="0.25"/>'
+            '<polygon points="0,192 55,112 118,192" fill="#E0F2FE" opacity="0.85"/>'
+            '<polygon points="292,192 345,98 400,192" fill="#BAE6FD" opacity="0.85"/>'
+            '<rect x="0" y="188" width="400" height="42" fill="#F8FAFC"/>'
+            '<circle cx="90" cy="30" r="2" fill="white"/>'
+            '<circle cx="210" cy="24" r="2.2" fill="white"/>'
+            '<circle cx="310" cy="35" r="2" fill="white"/>'
+        )
 
     transform = "rotate(7, 200, 220)" if is_failed else ""
     crack_svg = ""
     if is_failed:
-        crack_svg = """
-<path d="M160 120 L180 155 L165 185 L190 220" stroke="#1F2937" stroke-width="3.5" fill="none"/>
-<path d="M235 135 L220 170 L240 195" stroke="#1F2937" stroke-width="3" fill="none"/>
-<text x="200" y="60" font-size="22" font-weight="bold" fill="#DC2626" text-anchor="middle">⚠️ 붕괴 / 손상 발생!</text>
-"""
+        crack_svg = (
+            '<path d="M160 120 L180 155 L165 185 L190 220" stroke="#1F2937" stroke-width="3.5" fill="none"/>'
+            '<path d="M235 135 L220 170 L240 195" stroke="#1F2937" stroke-width="3" fill="none"/>'
+            '<text x="200" y="60" font-size="22" font-weight="bold" fill="#DC2626" text-anchor="middle">⚠️ 붕괴 / 손상 발생!</text>'
+        )
 
     if "박공" in roof:
         roof_svg = '<polygon points="105,130 200,65 295,130" fill="#334155" stroke="#1E293B" stroke-width="3"/>'
@@ -356,41 +522,35 @@ def generate_building_svg(stage, material, roof, is_failed=False):
     else:
         roof_svg = '<rect x="110" y="116" width="180" height="16" rx="2" fill="#334155" stroke="#1E293B" stroke-width="2"/>'
 
-    weather_svg = ""
-    if stage == 3:
-        weather_svg = '<line x1="80" y1="20" x2="70" y2="50" stroke="#A3E635" stroke-width="2"/><line x1="160" y1="15" x2="150" y2="45" stroke="#A3E635" stroke-width="2"/><line x1="270" y1="25" x2="260" y2="55" stroke="#A3E635" stroke-width="2"/>'
-    elif stage in (4, 8):
-        weather_svg = '<circle cx="80" cy="40" r="4" fill="white"/><circle cx="140" cy="25" r="5" fill="white"/><circle cx="250" cy="35" r="4" fill="white"/><circle cx="320" cy="50" r="6" fill="white"/>'
-    elif stage == 5:
-        weather_svg = '<circle cx="330" cy="45" r="24" fill="#FDE047" opacity="0.9"/>'
-    elif stage == 7:
-        weather_svg = '<line x1="60" y1="20" x2="50" y2="60" stroke="#DBEAFE" stroke-width="2"/><line x1="130" y1="10" x2="120" y2="50" stroke="#DBEAFE" stroke-width="2"/><line x1="290" y1="15" x2="280" y2="55" stroke="#DBEAFE" stroke-width="2"/>'
+    coat_badge = "✨코팅(유광)" if is_coated else "무코팅(무광)"
+    caption_text = f"{material} | {coat_badge}" + (f" | {window.split('(')[0]}" if window else "")
 
     svg = f"""
-<div style="display:flex; justify-content:center; margin: 12px 0;">
-<svg width="100%" style="max-width:460px; border-radius:16px; box-shadow: 0 8px 24px rgba(0,0,0,0.12); background: linear-gradient(180deg, {sky_top} 0%, {sky_bot} 72%, {ground} 72%, {ground} 100%);" viewBox="0 0 400 260">
+<div style="display:flex; justify-content:center; margin: 10px 0;">
+<svg width="100%" style="max-width:480px; border-radius:16px; box-shadow: 0 8px 24px rgba(0,0,0,0.14); background: linear-gradient(180deg, {bg_sky[0]} 0%, {bg_sky[1]} 82%);" viewBox="0 0 400 260">
 <defs>{pattern_def}</defs>
-{weather_svg}
+{bg_art}
 <g transform="{transform}">
 <rect x="120" y="130" width="160" height="90" fill="url(#wallPat)" stroke="{stroke_color}" stroke-width="3"/>
-<rect x="142" y="150" width="36" height="32" rx="3" fill="#E0F2FE" stroke="#334155" stroke-width="2"/>
+{gloss_svg}
+<rect x="142" y="150" width="36" height="32" rx="3" fill="{win_color}" stroke="#334155" stroke-width="2"/>
 <line x1="160" y1="150" x2="160" y2="182" stroke="#334155" stroke-width="1.5"/>
-<rect x="222" y="150" width="36" height="32" rx="3" fill="#E0F2FE" stroke="#334155" stroke-width="2"/>
+<rect x="222" y="150" width="36" height="32" rx="3" fill="{win_color}" stroke="#334155" stroke-width="2"/>
 <line x1="240" y1="150" x2="240" y2="182" stroke="#334155" stroke-width="1.5"/>
 <rect x="184" y="175" width="32" height="45" rx="2" fill="#475569" stroke="#1E293B" stroke-width="2"/>
 <circle cx="210" cy="198" r="2.5" fill="#FDE047"/>
 {roof_svg}
 {crack_svg}
 </g>
-<rect x="0" y="226" width="400" height="34" fill="rgba(15,23,42,0.78)"/>
-<text x="200" y="248" font-size="13" fill="white" font-weight="600" text-anchor="middle">{material}  |  {roof}</text>
+<rect x="0" y="226" width="400" height="34" fill="rgba(15,23,42,0.82)"/>
+<text x="200" y="248" font-size="12.5" fill="white" font-weight="600" text-anchor="middle">{caption_text}</text>
 </svg>
 </div>
 """
     return "\n".join(line.strip() for line in svg.splitlines() if line.strip())
 
-# 7. 난이도 상향된 판정 로직 (Stage 1~8)
-def evaluate_design(stage, material, roof, coating, structure):
+# 7. 난이도 상향된 판정 로직 (창문 자재 검증 추가!)
+def evaluate_design(stage, material, roof, coating, structure, window=None):
     if stage == 1:
         if coating == "무코팅 (자연 그대로)":
             return False, "빗물에 젖은 첫 집", "아무리 평화로운 교외라도 무코팅이면 소나기와 습기에 외벽이 금방 얼룩지고 썩습니다.", 0
@@ -406,7 +566,9 @@ def evaluate_design(stage, material, roof, coating, structure):
             return False, "산성비에 부식된 미술관", "산성비(pH 4.2) 환경에서는 반드시 '내산성 보호 코팅'으로 표면을 보호해야 합니다!", 0
         if material in ["대리석", "코르텐강"]:
             return False, "화학 반응으로 얼룩진 외벽", "대리석(탄산칼슘)과 코르텐강은 산성비와 반응해 외벽이 녹아내리거나 녹물이 번졌습니다!", 0
-        return True, "도시의 랜드마크 현대미술관!", "대기오염과 산성비에도 끄떡없는 아름다운 파사드를 완성했습니다.", 200
+        if window == "일반 단판유리":
+            return False, "단열·강도 부족한 미술관 창문", "대형 미술관에서는 일반 단판유리가 바람과 열손실을 버티지 못합니다. 강화유리 또는 이중 복층유리를 쓰세요!", 0
+        return True, "도시의 랜드마크 현대미술관!", "대기오염과 산성비에도 끄떡없는 아름다운 파사드와 창호를 완성했습니다.", 200
     elif stage == 4:
         if roof == "평지붕 (미니멀)":
             return False, "폭설에 주저앉은 평지붕", "쌓인 눈의 무게를 버티지 못하고 평지붕이 그대로 붕괴했습니다!", 0
@@ -414,25 +576,33 @@ def evaluate_design(stage, material, roof, coating, structure):
             return False, "동결융해로 갈라진 외벽", "미세 틈의 수분이 얼고 녹기를 반복하며 외벽이 쩍쩍 갈라졌습니다!", 0
         if structure == "기본 목조/조적 구조":
             return False, "강풍에 흔들린 산악 숙소", "산악의 강풍과 적설 하중을 버티려면 기초를 더 튼튼하게 보강해야 합니다.", 0
-        return True, "설산 위의 아늑한 감성 숙소!", "폭설은 지붕으로 흘려보내고, 동결융해와 강풍까지 완벽히 막아냈습니다.", 250
+        if window in ["일반 단판유리", "강화유리"]:
+            return False, "혹한에 결로·냉기 폭탄!", "폭설과 추위 속에서는 '이중 복층유리'나 '로이(Low-E) 단열유리'가 아니면 실내가 얼어붙습니다!", 0
+        return True, "설산 위의 아늑한 감성 숙소!", "폭설은 지붕으로 흘려보내고, 단열 창호와 코팅으로 완벽히 방어했습니다.", 250
     elif stage == 5:
         if coating != "UV 차단·열반사 코팅":
             return False, "열기와 자외선에 무너진 리조트", "50°C 폭염과 자외선을 버티려면 'UV 차단·열반사 코팅'이 필수입니다!", 0
         if material in ["코르텐강", "구리(동판)", "목재"]:
             return False, "열 흡수 및 변형 사고", f"{material}은(는) 사막의 극심한 열기와 일교차에 과열되거나 갈라졌습니다.", 0
-        return True, "시원하고 감각적인 오아시스 리조트!", "열반사 코팅과 적절한 외장재로 쾌적한 사막 리조트를 완성했습니다.", 250
+        if window != "로이(Low-E) 단열유리":
+            return False, "실내 온실 효과 폭발!", "사막의 복사열을 차단하려면 특수 금속막이 입혀진 '로이(Low-E) 단열유리'가 필수입니다!", 0
+        return True, "시원하고 감각적인 오아시스 리조트!", "열반사 코팅과 로이유리로 쾌적한 사막 리조트를 완성했습니다.", 250
     elif stage == 6:
         if structure != "내진·면진 보강 골조":
             return False, "강진에 붕괴된 문화센터", "규모 7.0 이상의 강진에서는 반드시 '내진·면진 보강 골조'가 필요합니다!", 0
         if material in ["벽돌", "대리석", "화강암"]:
             return False, "무거운 석재 외벽 탈락 사고", f"{material} 같은 무거운 조적/석재는 지진 시 깨져 떨어지며 큰 인명 피해를 냅니다.", 0
-        return True, "강진에도 끄떡없는 안전 랜드마크!", "가벼운 외장재와 면진 골조로 지진 에너지를 완벽히 분산시켰습니다.", 300
+        if window == "일반 단판유리":
+            return False, "지진 유리 파편 비산 사고!", "일반 단판유리는 지진 진동에 날카로운 파편으로 깨집니다. 강화유리나 접합 안전유리를 쓰세요!", 0
+        return True, "강진에도 끄떡없는 안전 랜드마크!", "가벼운 외장재, 면진 골조, 안전유리로 지진 에너지를 완벽히 분산시켰습니다.", 300
     elif stage == 7:
         if structure != "필로티(지면 이격) 구조":
             return False, "침수로 마비된 강변 도서관", "범람 위험 지역에서는 건물을 띄우는 '필로티(지면 이격) 구조'가 필수입니다!", 0
         if coating == "무코팅 (자연 그대로)" or material == "목재":
             return False, "습기와 물에 썩어버린 건물", "높은 습도와 홍수 환경에서 목재나 무코팅 마감은 금방 썩어 무너집니다.", 0
-        return True, "홍수를 이겨낸 강변 명소 도서관!", "필로티 구조와 방수 설계로 안전한 수변 건축을 완성했습니다.", 350
+        if window != "접합 안전유리(비산방지)":
+            return False, "수압·부유물에 창문 파손!", "침수와 강풍으로 날아오는 부유물을 막으려면 필름이 들어간 '접합 안전유리'가 필수입니다!", 0
+        return True, "홍수를 이겨낸 강변 명소 도서관!", "필로티 구조와 방수 설계, 접합 안전유리로 완벽한 수변 건축을 완성했습니다.", 350
     elif stage == 8:
         if material != "복합 단열 패널(SIP)":
             return False, "혹한에 얼어붙은 연구기지", "영하 50°C 극지방에서는 초고단열 소재인 '복합 단열 패널(SIP)'만 생존할 수 있습니다!", 0
@@ -440,6 +610,8 @@ def evaluate_design(stage, material, roof, coating, structure):
             return False, "초속 40m 눈보라에 날아간 지붕", "극지방 강풍과 눈보라를 공기역학적으로 흘려보내는 '곡선 돔 지붕'을 선택하세요!", 0
         if coating != "극한 방수·방청·단열 코팅" or structure != "내진·강풍 보강 골조":
             return False, "극한 환경 설계 미달", "코팅과 구조 보강 중 하나라도 부족하면 극지방 연구기지는 버틸 수 없습니다!", 0
+        if window != "방탄·삼중 극지유리":
+            return False, "극한 눈보라에 창문 파손!", "영하 50°C 강풍 속에서는 오직 '방탄·삼중 극지유리'만 버틸 수 있습니다!", 0
         return True, "🏆 전설의 극지방 빙하 연구기지 완성!", "인류 최후의 극한 환경을 완벽한 건축 과학과 디자인으로 정복했습니다!", 500
 
 # 8. 게임 상태 초기화
@@ -458,18 +630,35 @@ def init_game():
 if "stage" not in st.session_state or "page" not in st.session_state or "hints_left" not in st.session_state:
     init_game()
 
-# 9. 상단 공통 HUD
+# 9. 상단 공통 HUD (절대 잘리지 않는 반응형 HTML 바)
 st.title("🏗️ 무너지면 다시 짓는 건축가")
-st.caption("환경과 화학 원리를 고려해 극한의 건축 미션 8단계를 정복하세요!")
+st.caption("건축가의 설계 책상 위에서 환경과 화학 원리를 고려해 8단계를 정복하세요!")
 
-col1, col2, col3, col4, col5 = st.columns(5)
-col1.metric("현재 등급", st.session_state.title.split(" ")[0])
-col2.metric("스테이지", f"{st.session_state.stage} / {TOTAL_STAGES}")
-col3.metric("누적 점수", f"{st.session_state.score}점")
-col4.metric("남은 기회", "❤️" * st.session_state.lives + "🤍" * (3 - st.session_state.lives))
-col5.metric("남은 힌트", f"💡 {st.session_state.hints_left} / 3")
-
-st.divider()
+hearts_str = "❤️" * st.session_state.lives + "🤍" * (3 - st.session_state.lives)
+st.markdown(f"""
+<div class="hud-bar">
+    <div class="hud-item">
+        <span class="hud-label">현재 등급</span>
+        <span class="hud-value">{st.session_state.title.split(" ")[0]}</span>
+    </div>
+    <div class="hud-item">
+        <span class="hud-label">스테이지</span>
+        <span class="hud-value">{st.session_state.stage} / {TOTAL_STAGES}</span>
+    </div>
+    <div class="hud-item">
+        <span class="hud-label">누적 점수</span>
+        <span class="hud-value">{st.session_state.score}점</span>
+    </div>
+    <div class="hud-item">
+        <span class="hud-label">남은 목숨</span>
+        <span class="hud-value">{hearts_str}</span>
+    </div>
+    <div class="hud-item">
+        <span class="hud-label">남은 힌트</span>
+        <span class="hud-value">💡 {st.session_state.hints_left} / 3</span>
+    </div>
+</div>
+""", unsafe_allow_html=True)
 
 # 10. 화면 분기
 if st.session_state.page == "game_over":
@@ -522,7 +711,7 @@ elif st.session_state.page == "result":
             <h2>💥 Stage {res['stage']} 붕괴 / 실패!</h2>
             <h3>{res['headline']}</h3>
             <p>{res['detail']}</p>
-            <p style="font-weight:bold; color:#b91c1c;">남은 기회: {'❤️' * st.session_state.lives}{'🤍' * (3 - st.session_state.lives)}</p>
+            <p style="font-weight:bold; color:#b91c1c;">남은 목숨: {'❤️' * st.session_state.lives}{'🤍' * (3 - st.session_state.lives)}</p>
         </div>
         """, unsafe_allow_html=True)
         st.markdown(res["svg"], unsafe_allow_html=True)
@@ -540,7 +729,7 @@ else:
         unsafe_allow_html=True
     )
 
-    # 💡 선택형 힌트 영역 (총 3회, 원하는 스테이지에서만 사용)
+    # 선택형 힌트 영역
     if cur_stage in st.session_state.hints_used_stages:
         st.markdown(
             f'<div class="hint-card"><b>💡 힌트 열람 완료:</b> {stage_data["hint"]}</div>',
@@ -555,7 +744,7 @@ else:
         else:
             st.caption("💡 힌트 3회를 모두 사용했습니다. 스스로 설계해 보세요!")
 
-    st.markdown("#### 🎨 4단계 건축 설계 조합")
+    st.markdown("#### 🎨 건축 설계 조합")
     c1, c2 = st.columns(2)
     with c1:
         material = st.selectbox("1. 외장재 (해금된 재료)", st.session_state.unlocked_materials)
@@ -570,12 +759,17 @@ else:
 
     c3, c4 = st.columns(2)
     with c3:
-        coating = st.selectbox("3. 화학 코팅 / 마감", stage_data["options"]["coating"])
+        coating = st.selectbox("3. 화학 코팅 / 마감 (광택 변화)", stage_data["options"]["coating"])
     with c4:
         structure = st.selectbox("4. 구조 보강", stage_data["options"]["structure"])
 
+    # Stage 3부터 창문(유리) 자재 선택 활성화!
+    window = None
+    if stage_data["options"]["window"] is not None:
+        window = st.selectbox("5. 🪟 창문(유리) 자재 [난이도 UP]", stage_data["options"]["window"])
+
     st.markdown("##### 👀 실시간 설계 미리보기")
-    st.markdown(generate_building_svg(cur_stage, material, roof, is_failed=False), unsafe_allow_html=True)
+    st.markdown(generate_building_svg(cur_stage, material, roof, coating, window, is_failed=False), unsafe_allow_html=True)
 
     st.write("")
     if st.button("🔨 설계 확정 및 건설 시뮬레이션 시작", type="primary", use_container_width=True):
@@ -584,7 +778,7 @@ else:
             time.sleep(0.25)
             progress_bar.progress(percent, text=msg)
 
-        success, headline, detail, pts = evaluate_design(cur_stage, material, roof, coating, structure)
+        success, headline, detail, pts = evaluate_design(cur_stage, material, roof, coating, structure, window)
 
         splash = st.empty()
         if success:
@@ -604,7 +798,7 @@ else:
         time.sleep(1.4)
         splash.empty()
 
-        result_svg = generate_building_svg(cur_stage, material, roof, is_failed=(not success))
+        result_svg = generate_building_svg(cur_stage, material, roof, coating, window, is_failed=(not success))
 
         if success:
             st.session_state.score += pts

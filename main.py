@@ -1,9 +1,43 @@
 import streamlit as st
 import streamlit.components.v1 as components
 import time
+import json
+import os
 
 # 1. 페이지 기본 설정
 st.set_page_config(page_title="무너지면 다시 짓는 건축가", page_icon="🏗️", layout="centered")
+
+RANK_FILE = "ranking.json"
+
+# 랭킹 불러오기 / 저장하기
+def load_rankings():
+    if os.path.exists(RANK_FILE):
+        try:
+            with open(RANK_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            pass
+    return [
+        {"name": "김건축", "score": 1650, "title": "Lv.9 프리츠커상 수상자", "stage": 8},
+        {"name": "박설계", "score": 950, "title": "Lv.6 기후 건축가", "stage": 5},
+        {"name": "이초보", "score": 250, "title": "Lv.3 해안 설계사", "stage": 2},
+    ]
+
+def save_ranking(name, score, title, stage):
+    rankings = load_rankings()
+    rankings.append({
+        "name": name,
+        "score": score,
+        "title": title.split(" ")[0] + " " + title.split(" ")[1] if " " in title else title,
+        "stage": stage
+    })
+    rankings = sorted(rankings, key=lambda x: (-x["score"], -x["stage"]))[:15]
+    try:
+        with open(RANK_FILE, "w", encoding="utf-8") as f:
+            json.dump(rankings, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+    st.session_state.rankings_cache = rankings
 
 # 지붕 테두리 색상을 지붕 색보다 자연스럽게 어둡게 계산하는 함수
 def darken_hex(hex_color, factor=0.68):
@@ -14,6 +48,60 @@ def darken_hex(hex_color, factor=0.68):
     g = max(0, int(int(hex_color[2:4], 16) * factor))
     b = max(0, int(int(hex_color[4:6], 16) * factor))
     return f"#{r:02x}{g:02x}{b:02x}"
+
+# 포근하고 귀여운 오르골풍 BGM 재생/정지 (Web Audio API)
+def render_bgm(enabled=True):
+    if not enabled:
+        js = """
+        <script>
+        if (window.top.__bgmTimer) {
+            clearInterval(window.top.__bgmTimer);
+            window.top.__bgmTimer = null;
+        }
+        </script>
+        """
+    else:
+        js = """
+        <script>
+        try {
+            if (!window.top.__bgmCtx) {
+                window.top.__bgmCtx = new (window.top.AudioContext || window.top.webkitAudioContext)();
+            }
+            const ctx = window.top.__bgmCtx;
+            if (ctx.state === 'suspended') { ctx.resume(); }
+
+            if (!window.top.__bgmTimer) {
+                // 포근하고 귀여운 오르골 멜로디 (C major 펜타토닉 느낌)
+                const melody = [
+                    523.25, 659.25, 783.99, 659.25,
+                    587.33, 659.25, 523.25, 392.00,
+                    440.00, 523.25, 659.25, 587.33,
+                    523.25, 0,      392.00, 0
+                ];
+                let step = 0;
+                const playNote = () => {
+                    const freq = melody[step % melody.length];
+                    step++;
+                    if (freq <= 0) return;
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(freq, ctx.currentTime);
+                    gain.gain.setValueAtTime(0.001, ctx.currentTime);
+                    gain.gain.linearRampToValueAtTime(0.045, ctx.currentTime + 0.03);
+                    gain.gain.exponentialRampToValueAtTime(0.0008, ctx.currentTime + 0.65);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.7);
+                };
+                playNote();
+                window.top.__bgmTimer = setInterval(playNote, 480);
+            }
+        } catch(e) {}
+        </script>
+        """
+    components.html(js, height=0, width=0)
 
 # 성공 / 실패 효과음 재생 함수 (건물 붕괴·파편 소리 강화!)
 def play_sfx(is_success=True):
@@ -45,7 +133,7 @@ def play_sfx(is_success=True):
             const ctx = new (window.AudioContext || window.webkitAudioContext)();
             const now = ctx.currentTime;
 
-            // 1. 묵직한 저음 붕괴 럼블 (바닥이 울리며 주저앉는 소리)
+            // 1. 묵직한 저음 붕괴 럼블
             const subOsc = ctx.createOscillator();
             const subGain = ctx.createGain();
             subOsc.type = 'triangle';
@@ -58,7 +146,7 @@ def play_sfx(is_success=True):
             subOsc.start(now);
             subOsc.stop(now + 0.95);
 
-            // 2. 콘크리트·벽돌이 와르르 부서지는 노이즈 버퍼 생성
+            // 2. 콘크리트·벽돌이 와르르 부서지는 노이즈 버퍼
             const bufferSize = ctx.sampleRate * 1.1;
             const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
             const output = noiseBuffer.getChannelData(0);
@@ -66,7 +154,6 @@ def play_sfx(is_success=True):
                 output[i] = Math.random() * 2 - 1;
             }
 
-            // 메인 붕괴 파열음 (로우패스 필터로 묵직한 돌 먼지 느낌)
             const crash = ctx.createBufferSource();
             crash.buffer = noiseBuffer;
             const filter = ctx.createBiquadFilter();
@@ -105,10 +192,9 @@ def play_sfx(is_success=True):
         """
     components.html(js, height=0, width=0)
 
-# 2. 커스텀 CSS (실사풍 SVG 건축가 책상 소품 + 자유분방한 배치)
+# 2. 커스텀 CSS (실사풍 SVG 건축가 책상 소품 + 동물 애니메이션)
 st.markdown("""
 <style>
-/* 전체 배경: 따뜻한 우드톤 위 모눈종이 설계 매트 */
 .stApp {
     background-color: #ebe0cf;
     background-image:
@@ -120,7 +206,6 @@ st.markdown("""
     background-size: 100% 100%, 60px 60px, 60px 60px, 12px 12px, 12px 12px;
 }
 
-/* 메인 작업 영역: 책상 위 깔끔한 설계 도면 종이 */
 .block-container {
     position: relative;
     z-index: 2;
@@ -134,7 +219,6 @@ st.markdown("""
     max-width: 760px;
 }
 
-/* 실사풍 SVG 책상 도구 공통 */
 .desk-svg {
     position: fixed;
     pointer-events: none;
@@ -143,7 +227,6 @@ st.markdown("""
     user-select: none;
 }
 
-/* 자유분방하게 흩어진 배치 (일렬 X, 자연스러운 각도와 크기) */
 .svg-hammer    { top: 7%;  left: 248px; width: 130px; transform: rotate(-34deg); }
 .svg-blueprint { top: 38%; left: 235px; width: 120px; transform: rotate(19deg); }
 .svg-wrench    { bottom: 13%; left: 272px; width: 105px; transform: rotate(-62deg); }
@@ -182,14 +265,12 @@ st.markdown("""
     .desk-svg, .desk-note { opacity: 0.32; }
 }
 
-/* 사이드바: 건축가 수첩 */
 section[data-testid="stSidebar"] {
     background-color: #e7ddd0;
     border-right: 1.5px solid #d4c5ad;
     z-index: 4;
 }
 
-/* 상단 HUD */
 .hud-bar {
     display: flex;
     flex-wrap: wrap;
@@ -252,7 +333,23 @@ section[data-testid="stSidebar"] {
 }
 .swatch-color { width: 15px; height: 15px; border-radius: 4px; border: 1px solid rgba(0,0,0,0.15); }
 
-/* 전체 화면 성공/실패 스플래시 */
+.rank-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 12px;
+    margin-bottom: 6px;
+    border-radius: 8px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    font-size: 0.92rem;
+}
+.rank-top {
+    background: linear-gradient(90deg, #fef9c3 0%, #fefce8 100%);
+    border-color: #facc15;
+    font-weight: 700;
+}
+
 .splash-overlay {
     position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
     display: flex; flex-direction: column; justify-content: center; align-items: center;
@@ -291,6 +388,22 @@ section[data-testid="stSidebar"] {
 @keyframes heatPulse {
     0%, 100% { opacity: 0.14; }
     50% { opacity: 0.32; }
+}
+/* 귀여운 동물 움직임 애니메이션 */
+@keyframes animalHop {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+}
+@keyframes animalWalk {
+    0%, 100% { transform: translateX(0); }
+    50% { transform: translateX(14px); }
+}
+@keyframes animalFlutter {
+    0% { transform: translate(0, 0); }
+    25% { transform: translate(8px, -10px); }
+    50% { transform: translate(18px, -2px); }
+    75% { transform: translate(10px, 6px); }
+    100% { transform: translate(0, 0); }
 }
 @keyframes fadeIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
 </style>
@@ -483,6 +596,7 @@ def get_material_pattern(material):
 
 # 5. 스테이지 1~8 데이터
 TOTAL_STAGES = 8
+FAIL_PENALTY = 50  # 실패 시 감점
 
 STAGES = {
     1: {
@@ -599,7 +713,7 @@ STAGES = {
     }
 }
 
-# 6. 동적 건축물 일러스트(SVG) 생성 함수 (지붕 테두리 연동 + 귀여운 동물들!)
+# 6. 동적 건축물 일러스트(SVG) 생성 함수 (움직이는 귀여운 동물들!)
 def generate_building_svg(stage, material, roof, coating, roof_color="#334155", window=None, is_failed=False, fail_type=None):
     mat = MATERIAL_STYLES.get(material, MATERIAL_STYLES["노출 콘크리트"])
     stroke_color = mat["stroke"]
@@ -621,7 +735,7 @@ def generate_building_svg(stage, material, roof, coating, roof_color="#334155", 
         elif "접합" in window or "방탄" in window: win_color = "#93C5FD"
         elif "강화" in window: win_color = "#BAE6FD"
 
-    # 스테이지별 배경 + 귀여운 동물 친구들
+    # 스테이지별 배경 + 살아 움직이는 동물 친구들
     if stage == 1:
         bg_sky = ("#7DD3FC", "#E0F2FE")
         bg_art = (
@@ -630,7 +744,8 @@ def generate_building_svg(stage, material, roof, coating, roof_color="#334155", 
             '<ellipse cx="120" cy="205" rx="140" ry="38" fill="#86EFAC"/>'
             '<ellipse cx="300" cy="210" rx="140" ry="34" fill="#4ADE80"/>'
             '<rect x="52" y="170" width="8" height="32" fill="#78350F"/><circle cx="56" cy="158" r="18" fill="#16A34A"/>'
-            '<text x="315" y="216" font-size="22">🐕</text><text x="88" y="145" font-size="15">🦋</text>'
+            '<text x="315" y="216" font-size="22" style="animation: animalHop 1.4s ease-in-out infinite;">🐕</text>'
+            '<text x="88" y="145" font-size="15" style="animation: animalFlutter 3.2s ease-in-out infinite;">🦋</text>'
         )
     elif stage == 2:
         bg_sky = ("#0EA5E9", "#BAE6FD")
@@ -640,7 +755,8 @@ def generate_building_svg(stage, material, roof, coating, roof_color="#334155", 
             '<rect x="0" y="182" width="400" height="48" fill="#0284C7"/>'
             '<path d="M0 198 Q25 191 50 198 T100 198 T150 198 T200 198 T250 198 T300 198 T350 198 T400 198" stroke="#E0F2FE" stroke-width="2" fill="none" opacity="0.7"/>'
             '<rect x="65" y="185" width="270" height="45" fill="#D6D3D1"/>'
-            '<text x="78" y="218" font-size="18">🦀</text><text x="312" y="76" font-size="18">🕊️</text>'
+            '<text x="78" y="218" font-size="18" style="animation: animalWalk 2.6s ease-in-out infinite;">🦀</text>'
+            '<text x="312" y="76" font-size="18" style="animation: animalFlutter 3.6s ease-in-out infinite;">🕊️</text>'
         )
     elif stage == 3:
         bg_sky = ("#64748B", "#CBD5E1")
@@ -651,7 +767,8 @@ def generate_building_svg(stage, material, roof, coating, roof_color="#334155", 
             '<line x1="80" y1="20" x2="70" y2="55" stroke="#BEF264" stroke-width="2"/>'
             '<line x1="160" y1="15" x2="150" y2="50" stroke="#BEF264" stroke-width="2"/>'
             '<line x1="270" y1="25" x2="260" y2="60" stroke="#BEF264" stroke-width="2"/>'
-            '<text x="305" y="218" font-size="20">🐈</text><text x="72" y="216" font-size="16">🐦</text>'
+            '<text x="305" y="218" font-size="20" style="animation: animalWalk 3.2s ease-in-out infinite;">🐈</text>'
+            '<text x="72" y="216" font-size="16" style="animation: animalHop 1.8s ease-in-out infinite;">🐦</text>'
         )
     elif stage == 4:
         bg_sky = ("#94A3B8", "#E2E8F0")
@@ -660,7 +777,8 @@ def generate_building_svg(stage, material, roof, coating, roof_color="#334155", 
             '<polygon points="225,195 320,68 400,195" fill="#475569"/><polygon points="295,102 320,68 345,102" fill="white"/>'
             '<rect x="0" y="188" width="400" height="42" fill="#F8FAFC"/>'
             '<circle cx="70" cy="40" r="4" fill="white"/><circle cx="240" cy="36" r="4.5" fill="white"/>'
-            '<text x="58" y="216" font-size="22">🦌</text><text x="315" y="217" font-size="20">🦊</text>'
+            '<text x="58" y="216" font-size="22" style="animation: animalWalk 3.8s ease-in-out infinite;">🦌</text>'
+            '<text x="315" y="217" font-size="20" style="animation: animalHop 1.6s ease-in-out infinite;">🦊</text>'
         )
     elif stage == 5:
         bg_sky = ("#F59E0B", "#FEF3C7")
@@ -669,7 +787,8 @@ def generate_building_svg(stage, material, roof, coating, roof_color="#334155", 
             '<path d="M0 190 Q100 155 210 185 T400 175 L400 230 L0 230 Z" fill="#FCD34D"/>'
             '<rect x="52" y="156" width="8" height="36" rx="4" fill="#15803D"/>'
             '<path d="M52 170 Q42 170 42 160" stroke="#15803D" stroke-width="5" fill="none" stroke-linecap="round"/>'
-            '<text x="302" y="216" font-size="24">🐪</text><text x="82" y="218" font-size="16">🦎</text>'
+            '<text x="302" y="216" font-size="24" style="animation: animalWalk 4.5s ease-in-out infinite;">🐪</text>'
+            '<text x="82" y="218" font-size="16" style="animation: animalWalk 2.2s ease-in-out infinite;">🦎</text>'
         )
     elif stage == 6:
         bg_sky = ("#6B7280", "#D1D5DB")
@@ -678,7 +797,7 @@ def generate_building_svg(stage, material, roof, coating, roof_color="#334155", 
             '<rect x="330" y="90" width="46" height="100" fill="#4B5563" opacity="0.5"/>'
             '<rect x="0" y="188" width="400" height="42" fill="#374151"/>'
             '<path d="M40 208 L68 198 L95 212 L118 202" stroke="#111827" stroke-width="2.5" fill="none"/>'
-            '<text x="310" y="216" font-size="20">🐈‍⬛</text>'
+            '<text x="310" y="216" font-size="20" style="animation: animalHop 1.7s ease-in-out infinite;">🐈‍⬛</text>'
         )
     elif stage == 7:
         bg_sky = ("#3B82F6", "#BFDBFE")
@@ -686,7 +805,8 @@ def generate_building_svg(stage, material, roof, coating, roof_color="#334155", 
             '<ellipse cx="100" cy="44" rx="42" ry="15" fill="#64748B" opacity="0.8"/>'
             '<rect x="0" y="182" width="400" height="48" fill="#1D4ED8"/>'
             '<path d="M0 198 Q25 190 50 198 T100 198 T150 198 T200 198 T250 198 T300 198 T350 198 T400 198" stroke="#93C5FD" stroke-width="2" fill="none"/>'
-            '<text x="58" y="212" font-size="20">🦆</text><text x="312" y="212" font-size="16">🦆</text>'
+            '<text x="58" y="212" font-size="20" style="animation: animalWalk 3.2s ease-in-out infinite;">🦆</text>'
+            '<text x="312" y="212" font-size="16" style="animation: animalWalk 2.7s ease-in-out infinite;">🦆</text>'
         )
     else:
         bg_sky = ("#0F172A", "#334155")
@@ -695,10 +815,10 @@ def generate_building_svg(stage, material, roof, coating, roof_color="#334155", 
             '<polygon points="0,192 55,112 118,192" fill="#E0F2FE" opacity="0.85"/>'
             '<polygon points="292,192 345,98 400,192" fill="#BAE6FD" opacity="0.85"/>'
             '<rect x="0" y="188" width="400" height="42" fill="#F8FAFC"/>'
-            '<text x="64" y="216" font-size="20">🐧</text><text x="308" y="216" font-size="22">🐻‍❄️</text>'
+            '<text x="64" y="216" font-size="20" style="animation: animalHop 1.5s ease-in-out infinite;">🐧</text>'
+            '<text x="308" y="216" font-size="22" style="animation: animalWalk 4s ease-in-out infinite;">🐻‍❄️</text>'
         )
 
-    # 지붕 색깔 + 테두리 색깔 연동!
     if "박공" in roof:
         roof_svg = f'<polygon points="105,130 200,65 295,130" fill="{roof_color}" stroke="{roof_border}" stroke-width="3.5" stroke-linejoin="round"/>'
     elif "돔" in roof:
@@ -882,225 +1002,315 @@ def evaluate_design(stage, material, roof, coating, structure, window=None):
         return True, "🏆 전설의 극지방 빙하 연구기지 완성!", "인류 최후의 극한 환경을 완벽한 건축 과학과 디자인으로 정복했습니다!", 500, None
 
 # 8. 게임 상태 초기화
-def init_game():
+def init_game(keep_name=False):
+    saved_name = st.session_state.get("player_name", "")
     st.session_state.stage = 1
     st.session_state.lives = 3
     st.session_state.hints_left = 3
     st.session_state.hints_used_stages = []
     st.session_state.score = 0
     st.session_state.title = "Lv.1 인턴 설계사"
-    st.session_state.page = "play"
+    st.session_state.page = "play" if (keep_name and saved_name) else "start"
     st.session_state.last_result = None
     st.session_state.unlocked_materials = ["목재", "벽돌", "노출 콘크리트"]
     st.session_state.disaster_archive = []
+    st.session_state.score_saved = False
+    if keep_name and saved_name:
+        st.session_state.player_name = saved_name
 
-if "stage" not in st.session_state or "page" not in st.session_state or "hints_left" not in st.session_state:
-    init_game()
+if "stage" not in st.session_state or "page" not in st.session_state:
+    init_game(keep_name=False)
+if "bgm_on" not in st.session_state:
+    st.session_state.bgm_on = True
+if "rankings_cache" not in st.session_state:
+    st.session_state.rankings_cache = load_rankings()
 
-# 9. 상단 공통 HUD
+# BGM 상태 반영
+render_bgm(st.session_state.bgm_on)
+
+# 9. 상단 공통 타이틀
 st.title("🏗️ 무너지면 다시 짓는 건축가")
 st.caption("건축가의 설계 책상 위에서 환경과 화학 원리를 고려해 8단계를 정복하세요!")
 
-hearts_str = "❤️" * st.session_state.lives + "🤍" * (3 - st.session_state.lives)
-st.markdown(f"""
-<div class="hud-bar">
-    <div class="hud-item"><span class="hud-label">현재 등급</span><span class="hud-value">{st.session_state.title.split(" ")[0]}</span></div>
-    <div class="hud-item"><span class="hud-label">스테이지</span><span class="hud-value">{st.session_state.stage} / {TOTAL_STAGES}</span></div>
-    <div class="hud-item"><span class="hud-label">누적 점수</span><span class="hud-value">{st.session_state.score}점</span></div>
-    <div class="hud-item"><span class="hud-label">남은 목숨</span><span class="hud-value">{hearts_str}</span></div>
-    <div class="hud-item"><span class="hud-label">남은 힌트</span><span class="hud-value">💡 {st.session_state.hints_left} / 3</span></div>
-</div>
-""", unsafe_allow_html=True)
-
-# 10. 화면 분기
-if st.session_state.page == "game_over":
-    play_sfx(is_success=False)
+# 10. 시작 화면 (이름 기입 + 랭킹 보기)
+if st.session_state.page == "start":
     st.markdown("""
-    <div class="result-card-fail">
-        <h1>💥 GAME OVER</h1>
-        <p style="font-size:1.1rem;">건축가 면허가 정지되었습니다. 다시 도전해 보세요!</p>
+    <div class="info-card">
+        <b>👋 예비 건축가님, 환영합니다!</b><br>
+        이름을 입력하고 8단계 극한 환경 건축 챌린지에 도전하세요.<br>
+        <small>• 성공 시 점수 획득 & 새 외장재 해금 · 실패 시 목숨 1개 감소 & <b>-50점 감점</b></small>
     </div>
     """, unsafe_allow_html=True)
-    if st.session_state.last_result:
-        st.markdown(st.session_state.last_result["svg"], unsafe_allow_html=True)
-    st.write(f"최종 점수: **{st.session_state.score}점** | 도달 스테이지: **Stage {st.session_state.stage}**")
-    if st.button("🔄 처음부터 다시 도전하기", type="primary", use_container_width=True):
-        init_game()
-        st.rerun()
 
-elif st.session_state.page == "cleared":
-    play_sfx(is_success=True)
-    st.balloons()
-    st.markdown(f"""
-    <div class="result-card-success">
-        <h1>🏆 모든 스테이지 정복!</h1>
-        <h3>최종 칭호: {st.session_state.title}</h3>
-        <p style="font-size:1.2rem;">최종 점수: <b>{st.session_state.score}점</b></p>
-    </div>
-    """, unsafe_allow_html=True)
-    if st.session_state.last_result:
-        st.markdown(st.session_state.last_result["svg"], unsafe_allow_html=True)
-    if st.button("🆕 새 게임 시작하기", type="primary", use_container_width=True):
-        init_game()
-        st.rerun()
-
-elif st.session_state.page == "result":
-    res = st.session_state.last_result
-    play_sfx(is_success=res["success"])
-    if res["success"]:
-        st.markdown(f"""
-        <div class="result-card-success">
-            <h2>✨ Stage {res['stage']} 클리어!</h2>
-            <h3>{res['headline']}</h3>
-            <p>{res['detail']}</p>
-            <p style="font-weight:bold; color:#047857;">+{res['pts']}점 획득! | 승급: {res['new_title']}</p>
-        </div>
-        """, unsafe_allow_html=True)
-        if res["unlocked"]:
-            st.info(f"🔓 **새로 해금된 외장재:** {', '.join(res['unlocked'])}")
-        st.markdown(res["svg"], unsafe_allow_html=True)
-        if st.button(f"➡️ Stage {st.session_state.stage} (다음 스테이지)로 이동", type="primary", use_container_width=True):
+    name_input = st.text_input("건축가 이름을 입력하세요", placeholder="예: 김지윤", max_chars=12)
+    if st.button("🚀 설계 시작하기!", type="primary", use_container_width=True):
+        clean_name = name_input.strip()
+        if not clean_name:
+            st.warning("이름을 먼저 입력해 주세요!")
+        else:
+            st.session_state.player_name = clean_name
             st.session_state.page = "play"
             st.rerun()
-    else:
-        st.markdown(f"""
-        <div class="result-card-fail">
-            <h2>💥 Stage {res['stage']} 붕괴 / 실패!</h2>
-            <h3>{res['headline']}</h3>
-            <p>{res['detail']}</p>
-            <p style="font-weight:bold; color:#b91c1c;">남은 목숨: {'❤️' * st.session_state.lives}{'🤍' * (3 - st.session_state.lives)}</p>
-        </div>
-        """, unsafe_allow_html=True)
-        st.markdown(res["svg"], unsafe_allow_html=True)
-        if st.button(f"🔁 Stage {st.session_state.stage} 다시 설계하기", type="primary", use_container_width=True):
-            st.session_state.page = "play"
-            st.rerun()
+
+    st.divider()
+    st.subheader("🏆 명예의 전당 (TOP 랭킹)")
+    rankings = st.session_state.rankings_cache
+    for idx, r in enumerate(rankings[:7], start=1):
+        medal = "🥇" if idx == 1 else ("🥈" if idx == 2 else ("🥉" if idx == 3 else f"{idx}위"))
+        cls = "rank-row rank-top" if idx <= 3 else "rank-row"
+        st.markdown(
+            f'<div class="{cls}"><span>{medal} &nbsp;<b>{r["name"]}</b> ({r["title"]})</span>'
+            f'<span><b>{r["score"]}점</b> · Stage {r["stage"]}</span></div>',
+            unsafe_allow_html=True
+        )
 
 else:
-    cur_stage = st.session_state.stage
-    stage_data = STAGES[cur_stage]
-    st.subheader(stage_data["name"])
-    st.markdown(
-        f'<div class="info-card"><b>🌍 환경 조건:</b> {stage_data["env"]}<br>'
-        f'<b>🎯 미션:</b> {stage_data["goal"]}</div>',
-        unsafe_allow_html=True
-    )
+    # 플레이 중 / 결과 화면 공통 상단 HUD
+    hearts_str = "❤️" * st.session_state.lives + "🤍" * (3 - st.session_state.lives)
+    player_name = st.session_state.get("player_name", "건축가")
+    st.markdown(f"""
+    <div class="hud-bar">
+        <div class="hud-item"><span class="hud-label">건축가</span><span class="hud-value">{player_name}</span></div>
+        <div class="hud-item"><span class="hud-label">현재 등급</span><span class="hud-value">{st.session_state.title.split(" ")[0]}</span></div>
+        <div class="hud-item"><span class="hud-label">스테이지</span><span class="hud-value">{st.session_state.stage} / {TOTAL_STAGES}</span></div>
+        <div class="hud-item"><span class="hud-label">누적 점수</span><span class="hud-value">{st.session_state.score}점</span></div>
+        <div class="hud-item"><span class="hud-label">남은 목숨</span><span class="hud-value">{hearts_str}</span></div>
+        <div class="hud-item"><span class="hud-label">남은 힌트</span><span class="hud-value">💡 {st.session_state.hints_left} / 3</span></div>
+    </div>
+    """, unsafe_allow_html=True)
 
-    if cur_stage in st.session_state.hints_used_stages:
-        st.markdown(
-            f'<div class="hint-card"><b>💡 힌트 열람 완료:</b> {stage_data["hint"]}</div>',
-            unsafe_allow_html=True
-        )
-    else:
-        if st.session_state.hints_left > 0:
-            if st.button(f"💡 이 스테이지 힌트 사용하기 (남은 횟수: {st.session_state.hints_left}회)"):
-                st.session_state.hints_left -= 1
-                st.session_state.hints_used_stages.append(cur_stage)
+    # 11. 화면 분기
+    if st.session_state.page == "game_over":
+        if not st.session_state.score_saved:
+            save_ranking(player_name, st.session_state.score, st.session_state.title, st.session_state.stage)
+            st.session_state.score_saved = True
+        play_sfx(is_success=False)
+        st.markdown(f"""
+        <div class="result-card-fail">
+            <h1>💥 GAME OVER</h1>
+            <p style="font-size:1.1rem;"><b>{player_name}</b>님의 건축가 면허가 정지되었습니다. 랭킹에 기록되었습니다!</p>
+        </div>
+        """, unsafe_allow_html=True)
+        if st.session_state.last_result:
+            st.markdown(st.session_state.last_result["svg"], unsafe_allow_html=True)
+        st.write(f"최종 점수: **{st.session_state.score}점** | 도달 스테이지: **Stage {st.session_state.stage}**")
+
+        st.subheader("🏆 현재 랭킹")
+        for idx, r in enumerate(st.session_state.rankings_cache[:7], start=1):
+            medal = "🥇" if idx == 1 else ("🥈" if idx == 2 else ("🥉" if idx == 3 else f"{idx}위"))
+            cls = "rank-row rank-top" if idx <= 3 else "rank-row"
+            st.markdown(
+                f'<div class="{cls}"><span>{medal} &nbsp;<b>{r["name"]}</b> ({r["title"]})</span>'
+                f'<span><b>{r["score"]}점</b> · Stage {r["stage"]}</span></div>',
+                unsafe_allow_html=True
+            )
+
+        col_a, col_b = st.columns(2)
+        with col_a:
+            if st.button("🔄 같은 이름으로 다시 도전", type="primary", use_container_width=True):
+                init_game(keep_name=True)
+                st.rerun()
+        with col_b:
+            if st.button("👤 다른 이름으로 시작", use_container_width=True):
+                init_game(keep_name=False)
+                st.rerun()
+
+    elif st.session_state.page == "cleared":
+        if not st.session_state.score_saved:
+            save_ranking(player_name, st.session_state.score, st.session_state.title, TOTAL_STAGES)
+            st.session_state.score_saved = True
+        play_sfx(is_success=True)
+        st.balloons()
+        st.markdown(f"""
+        <div class="result-card-success">
+            <h1>🏆 모든 스테이지 정복!</h1>
+            <h3>축하합니다, {player_name}님! ({st.session_state.title})</h3>
+            <p style="font-size:1.2rem;">최종 점수: <b>{st.session_state.score}점</b></p>
+        </div>
+        """, unsafe_allow_html=True)
+        if st.session_state.last_result:
+            st.markdown(st.session_state.last_result["svg"], unsafe_allow_html=True)
+
+        st.subheader("🏆 명예의 전당")
+        for idx, r in enumerate(st.session_state.rankings_cache[:7], start=1):
+            medal = "🥇" if idx == 1 else ("🥈" if idx == 2 else ("🥉" if idx == 3 else f"{idx}위"))
+            cls = "rank-row rank-top" if idx <= 3 else "rank-row"
+            st.markdown(
+                f'<div class="{cls}"><span>{medal} &nbsp;<b>{r["name"]}</b> ({r["title"]})</span>'
+                f'<span><b>{r["score"]}점</b> · Stage {r["stage"]}</span></div>',
+                unsafe_allow_html=True
+            )
+
+        if st.button("🆕 새 게임 시작하기", type="primary", use_container_width=True):
+            init_game(keep_name=False)
+            st.rerun()
+
+    elif st.session_state.page == "result":
+        res = st.session_state.last_result
+        play_sfx(is_success=res["success"])
+        if res["success"]:
+            st.markdown(f"""
+            <div class="result-card-success">
+                <h2>✨ Stage {res['stage']} 클리어!</h2>
+                <h3>{res['headline']}</h3>
+                <p>{res['detail']}</p>
+                <p style="font-weight:bold; color:#047857;">+{res['pts']}점 획득! | 승급: {res['new_title']}</p>
+            </div>
+            """, unsafe_allow_html=True)
+            if res["unlocked"]:
+                st.info(f"🔓 **새로 해금된 외장재:** {', '.join(res['unlocked'])}")
+            st.markdown(res["svg"], unsafe_allow_html=True)
+            if st.button(f"➡️ Stage {st.session_state.stage} (다음 스테이지)로 이동", type="primary", use_container_width=True):
+                st.session_state.page = "play"
                 st.rerun()
         else:
-            st.caption("💡 힌트 3회를 모두 사용했습니다. 스스로 설계해 보세요!")
+            st.markdown(f"""
+            <div class="result-card-fail">
+                <h2>💥 Stage {res['stage']} 붕괴 / 실패!</h2>
+                <h3>{res['headline']}</h3>
+                <p>{res['detail']}</p>
+                <p style="font-weight:bold; color:#b91c1c;">점수 감점: -{FAIL_PENALTY}점 | 남은 목숨: {'❤️' * st.session_state.lives}{'🤍' * (3 - st.session_state.lives)}</p>
+            </div>
+            """, unsafe_allow_html=True)
+            st.markdown(res["svg"], unsafe_allow_html=True)
+            if st.button(f"🔁 Stage {st.session_state.stage} 다시 설계하기", type="primary", use_container_width=True):
+                st.session_state.page = "play"
+                st.rerun()
 
-    st.markdown("#### 🎨 건축 설계 조합")
-    c1, c2 = st.columns(2)
-    with c1:
-        material = st.selectbox("1. 외장재 (해금된 재료)", st.session_state.unlocked_materials)
-        m_info = MATERIAL_STYLES[material]
+    else:
+        cur_stage = st.session_state.stage
+        stage_data = STAGES[cur_stage]
+        st.subheader(stage_data["name"])
         st.markdown(
-            f'<div class="swatch-box"><div class="swatch-color" style="background:{m_info["color"]};"></div>'
-            f'<span><b>{m_info["color"]}</b> · {m_info["desc"]}</span></div>',
+            f'<div class="info-card"><b>🌍 환경 조건:</b> {stage_data["env"]}<br>'
+            f'<b>🎯 미션:</b> {stage_data["goal"]}</div>',
             unsafe_allow_html=True
         )
-    with c2:
-        roof = st.selectbox("2. 지붕 디자인", stage_data["options"]["roof"])
-        roof_color = st.color_picker("🎨 지붕 색깔 선택", "#334155")
 
-    c3, c4 = st.columns(2)
-    with c3:
-        coating = st.selectbox("3. 화학 코팅 / 마감 (광택 변화)", stage_data["options"]["coating"])
-    with c4:
-        structure = st.selectbox("4. 구조 보강", stage_data["options"]["structure"])
-
-    window = None
-    if stage_data["options"]["window"] is not None:
-        window = st.selectbox("5. 🪟 창문(유리) 자재 [난이도 UP]", stage_data["options"]["window"])
-
-    st.markdown("##### 👀 실시간 설계 미리보기")
-    st.markdown(generate_building_svg(cur_stage, material, roof, coating, roof_color, window, is_failed=False), unsafe_allow_html=True)
-
-    st.write("")
-    if st.button("🔨 설계 확정 및 건설 시뮬레이션 시작", type="primary", use_container_width=True):
-        progress_bar = st.progress(0, text="기초 공사 중...")
-        for percent, msg in [(35, "1년 경과: 건물이 세워졌습니다..."), (70, "5년 경과: 환경 시험 진행 중..."), (100, "10년 경과: 최종 안전 진단 완료!")]:
-            time.sleep(0.25)
-            progress_bar.progress(percent, text=msg)
-
-        success, headline, detail, pts, fail_type = evaluate_design(cur_stage, material, roof, coating, structure, window)
-        play_sfx(is_success=success)
-
-        splash = st.empty()
-        if success:
-            splash.markdown(
-                f'<div class="splash-overlay splash-success">'
-                f'<div class="splash-title">✨ SUCCESS! ✨</div>'
-                f'<div class="splash-sub">{headline}</div></div>',
+        if cur_stage in st.session_state.hints_used_stages:
+            st.markdown(
+                f'<div class="hint-card"><b>💡 힌트 열람 완료:</b> {stage_data["hint"]}</div>',
                 unsafe_allow_html=True
             )
         else:
-            splash.markdown(
-                f'<div class="splash-overlay splash-fail">'
-                f'<div class="splash-title">💥 FAIL! 붕괴! 💥</div>'
-                f'<div class="splash-sub">{headline}</div></div>',
+            if st.session_state.hints_left > 0:
+                if st.button(f"💡 이 스테이지 힌트 사용하기 (남은 횟수: {st.session_state.hints_left}회)"):
+                    st.session_state.hints_left -= 1
+                    st.session_state.hints_used_stages.append(cur_stage)
+                    st.rerun()
+            else:
+                st.caption("💡 힌트 3회를 모두 사용했습니다. 스스로 설계해 보세요!")
+
+        st.markdown("#### 🎨 건축 설계 조합")
+        c1, c2 = st.columns(2)
+        with c1:
+            material = st.selectbox("1. 외장재 (해금된 재료)", st.session_state.unlocked_materials)
+            m_info = MATERIAL_STYLES[material]
+            st.markdown(
+                f'<div class="swatch-box"><div class="swatch-color" style="background:{m_info["color"]};"></div>'
+                f'<span><b>{m_info["color"]}</b> · {m_info["desc"]}</span></div>',
                 unsafe_allow_html=True
             )
-        time.sleep(1.4)
-        splash.empty()
+        with c2:
+            roof = st.selectbox("2. 지붕 디자인", stage_data["options"]["roof"])
+            roof_color = st.color_picker("🎨 지붕 색깔 선택", "#334155")
 
-        result_svg = generate_building_svg(cur_stage, material, roof, coating, roof_color, window, is_failed=(not success), fail_type=fail_type)
+        c3, c4 = st.columns(2)
+        with c3:
+            coating = st.selectbox("3. 화학 코팅 / 마감 (광택 변화)", stage_data["options"]["coating"])
+        with c4:
+            structure = st.selectbox("4. 구조 보강", stage_data["options"]["structure"])
 
-        if success:
-            st.session_state.score += pts
-            st.session_state.title = stage_data["title_reward"]
-            newly_unlocked = []
-            for mat in stage_data["unlock_reward"]:
-                if mat not in st.session_state.unlocked_materials:
-                    st.session_state.unlocked_materials.append(mat)
-                    newly_unlocked.append(mat)
+        window = None
+        if stage_data["options"]["window"] is not None:
+            window = st.selectbox("5. 🪟 창문(유리) 자재 [난이도 UP]", stage_data["options"]["window"])
 
-            st.session_state.last_result = {
-                "success": True, "stage": cur_stage, "headline": headline,
-                "detail": detail, "pts": pts, "new_title": stage_data["title_reward"],
-                "unlocked": newly_unlocked, "svg": result_svg
-            }
+        st.markdown("##### 👀 실시간 설계 미리보기")
+        st.markdown(generate_building_svg(cur_stage, material, roof, coating, roof_color, window, is_failed=False), unsafe_allow_html=True)
 
-            if cur_stage == TOTAL_STAGES:
-                st.session_state.page = "cleared"
+        st.write("")
+        if st.button("🔨 설계 확정 및 건설 시뮬레이션 시작", type="primary", use_container_width=True):
+            progress_bar = st.progress(0, text="기초 공사 중...")
+            for percent, msg in [(35, "1년 경과: 건물이 세워졌습니다..."), (70, "5년 경과: 환경 시험 진행 중..."), (100, "10년 경과: 최종 안전 진단 완료!")]:
+                time.sleep(0.25)
+                progress_bar.progress(percent, text=msg)
+
+            success, headline, detail, pts, fail_type = evaluate_design(cur_stage, material, roof, coating, structure, window)
+            play_sfx(is_success=success)
+
+            splash = st.empty()
+            if success:
+                splash.markdown(
+                    f'<div class="splash-overlay splash-success">'
+                    f'<div class="splash-title">✨ SUCCESS! ✨</div>'
+                    f'<div class="splash-sub">{headline}</div></div>',
+                    unsafe_allow_html=True
+                )
             else:
-                st.session_state.stage += 1
-                st.session_state.page = "result"
-        else:
-            st.session_state.lives -= 1
-            if headline not in [x.split(":")[0] for x in st.session_state.disaster_archive]:
-                st.session_state.disaster_archive.append(f"{headline}: {detail}")
-            st.session_state.last_result = {
-                "success": False, "stage": cur_stage, "headline": headline,
-                "detail": detail, "svg": result_svg
-            }
-            if st.session_state.lives <= 0:
-                st.session_state.page = "game_over"
+                splash.markdown(
+                    f'<div class="splash-overlay splash-fail">'
+                    f'<div class="splash-title">💥 FAIL! 붕괴! 💥</div>'
+                    f'<div class="splash-sub">{headline} (-{FAIL_PENALTY}점)</div></div>',
+                    unsafe_allow_html=True
+                )
+            time.sleep(1.4)
+            splash.empty()
+
+            result_svg = generate_building_svg(cur_stage, material, roof, coating, roof_color, window, is_failed=(not success), fail_type=fail_type)
+
+            if success:
+                st.session_state.score += pts
+                st.session_state.title = stage_data["title_reward"]
+                newly_unlocked = []
+                for mat in stage_data["unlock_reward"]:
+                    if mat not in st.session_state.unlocked_materials:
+                        st.session_state.unlocked_materials.append(mat)
+                        newly_unlocked.append(mat)
+
+                st.session_state.last_result = {
+                    "success": True, "stage": cur_stage, "headline": headline,
+                    "detail": detail, "pts": pts, "new_title": stage_data["title_reward"],
+                    "unlocked": newly_unlocked, "svg": result_svg
+                }
+
+                if cur_stage == TOTAL_STAGES:
+                    st.session_state.page = "cleared"
+                else:
+                    st.session_state.stage += 1
+                    st.session_state.page = "result"
             else:
-                st.session_state.page = "result"
+                st.session_state.lives -= 1
+                st.session_state.score = max(0, st.session_state.score - FAIL_PENALTY)
+                if headline not in [x.split(":")[0] for x in st.session_state.disaster_archive]:
+                    st.session_state.disaster_archive.append(f"{headline}: {detail}")
+                st.session_state.last_result = {
+                    "success": False, "stage": cur_stage, "headline": headline,
+                    "detail": detail, "svg": result_svg
+                }
+                if st.session_state.lives <= 0:
+                    st.session_state.page = "game_over"
+                else:
+                    st.session_state.page = "result"
 
-        st.rerun()
+            st.rerun()
 
-# 11. 사이드바: 건축가 수첩
+# 12. 사이드바: 건축가 수첩 + BGM 토글 + 랭킹
 with st.sidebar:
     st.header("🧰 건축가 수첩")
+    st.session_state.bgm_on = st.toggle("🎵 포근한 배경음 ON / OFF", value=st.session_state.bgm_on)
+    if st.session_state.get("player_name"):
+        st.write(f"**건축가:** {st.session_state.player_name}")
     st.write(f"**현재 칭호:** {st.session_state.title}")
     st.write(f"**남은 힌트:** 💡 {st.session_state.hints_left} / 3")
     st.write("**해금된 외장재:**")
     for m in st.session_state.unlocked_materials:
         c = MATERIAL_STYLES[m]["color"]
         st.markdown(f"<span style='display:inline-block;width:12px;height:12px;background:{c};border-radius:3px;margin-right:6px;border:1px solid #999;'></span> {m}", unsafe_allow_html=True)
+
+    st.divider()
+    st.subheader("🏆 TOP 랭킹")
+    for idx, r in enumerate(st.session_state.rankings_cache[:5], start=1):
+        st.caption(f"{idx}위. **{r['name']}** — {r['score']}점 (Stage {r['stage']})")
 
     st.divider()
     st.subheader("📖 붕괴/실패 도감")

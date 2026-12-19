@@ -4,55 +4,97 @@ import time
 # 1. 페이지 기본 설정
 st.set_page_config(page_title="무너지면 다시 짓는 건축가", page_icon="🏗️", layout="centered")
 
-# 2. 커스텀 CSS (건축가 책상 + 모눈종이 + 제도 도구 배경 + HUD 잘림 방지)
+# 2. 커스텀 CSS (아기자기한 건축가 책상 + 테이프 + 커피 얼룩 + 선명한 도구들 + 애니메이션)
 st.markdown("""
 <style>
-/* 전체 배경: 건축가의 설계 책상(모눈종이 + 도구 일러스트) */
+/* 전체 배경: 따뜻한 우드톤 위 모눈종이 설계 책상 */
 .stApp {
-    background-color: #f3ece1;
+    background-color: #ede0cc;
     background-image:
-        linear-gradient(rgba(139, 115, 85, 0.13) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(139, 115, 85, 0.13) 1px, transparent 1px),
+        radial-gradient(circle at 86% 86%, transparent 48px, rgba(120, 82, 48, 0.12) 49px, rgba(120, 82, 48, 0.12) 54px, transparent 55px),
+        linear-gradient(rgba(139, 115, 85, 0.15) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(139, 115, 85, 0.15) 1px, transparent 1px),
         linear-gradient(rgba(139, 115, 85, 0.06) 1px, transparent 1px),
         linear-gradient(90deg, rgba(139, 115, 85, 0.06) 1px, transparent 1px);
-    background-size: 60px 60px, 60px 60px, 12px 12px, 12px 12px;
+    background-size: 100% 100%, 60px 60px, 60px 60px, 12px 12px, 12px 12px;
 }
-/* 책상 위 고정 도구 소품들 (망치, 삼각자, 연필, 커피컵, 컴퍼스) */
-.desk-tool {
-    position: fixed;
-    pointer-events: none;
-    z-index: 0;
-    opacity: 0.42;
-    font-size: 3.4rem;
-    filter: drop-shadow(3px 5px 4px rgba(70, 50, 30, 0.22));
-    user-select: none;
-}
-.tool-hammer { top: 82px; left: 26px; transform: rotate(-28deg); font-size: 4.2rem; }
-.tool-ruler  { bottom: 38px; left: 28px; transform: rotate(14deg); font-size: 4.4rem; }
-.tool-pencil { top: 120px; right: 32px; transform: rotate(22deg); font-size: 3.6rem; }
-.tool-compass{ bottom: 130px; right: 30px; transform: rotate(-16deg); font-size: 3.8rem; }
-.tool-coffee { bottom: 30px; right: 42px; font-size: 3.6rem; }
-.tool-wrench { top: 46%; left: 18px; transform: rotate(35deg); font-size: 3.2rem; }
 
-/* 메인 작업 영역: 책상 위에 올려진 깔끔한 도면 종이 */
+/* 메인 작업 영역: 마스킹 테이프로 고정된 설계 도면 종이 */
 .block-container {
     position: relative;
-    z-index: 1;
-    background: rgba(255, 253, 249, 0.96);
-    border: 2px solid #d6cbb9;
-    border-radius: 18px;
+    z-index: 2;
+    background: rgba(255, 253, 248, 0.97);
+    border: 2px solid #d4c5ad;
+    border-radius: 16px;
     padding: 2rem 2.2rem !important;
-    margin-top: 1.5rem;
-    margin-bottom: 2rem;
-    box-shadow: 0 14px 36px rgba(92, 74, 52, 0.16);
-    max-width: 780px;
+    margin-top: 2rem;
+    margin-bottom: 2.5rem;
+    box-shadow: 0 16px 40px rgba(82, 62, 38, 0.18);
+    max-width: 760px;
 }
+
+/* 도면 모서리 마스킹 테이프 효과 */
+.tape {
+    position: fixed;
+    width: 90px;
+    height: 26px;
+    background: rgba(253, 230, 138, 0.72);
+    border: 1px dashed rgba(180, 130, 50, 0.35);
+    box-shadow: 0 2px 4px rgba(0,0,0,0.08);
+    z-index: 3;
+    pointer-events: none;
+}
+.tape-tl { top: 24px; left: calc(50% - 380px); transform: rotate(-28deg); }
+.tape-tr { top: 24px; right: calc(50% - 380px); transform: rotate(28deg); }
+
+/* 책상 위 아기자기한 도구들 (사이드바·메인카드에 안 가려지게 배치) */
+.desk-item {
+    position: fixed;
+    pointer-events: none;
+    z-index: 1;
+    filter: drop-shadow(4px 6px 5px rgba(70, 50, 30, 0.25));
+    user-select: none;
+    line-height: 1;
+}
+.desk-note {
+    position: fixed;
+    pointer-events: none;
+    z-index: 1;
+    background: #fef08a;
+    color: #713f12;
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 10px 12px;
+    border-radius: 4px;
+    box-shadow: 3px 4px 10px rgba(0,0,0,0.12);
+    transform: rotate(-8deg);
+    line-height: 1.35;
+}
+/* 왼쪽 여백 소품 (사이드바가 열려도 보이도록 left 값 조정) */
+.item-hammer   { top: 14%; right: 26px; font-size: 4.2rem; transform: rotate(-25deg); }
+.item-helmet   { top: 30%; right: 30px; font-size: 3.4rem; transform: rotate(10deg); }
+.item-ruler    { top: 46%; right: 22px; font-size: 4rem; transform: rotate(18deg); }
+.item-pencil   { top: 61%; right: 38px; font-size: 3.2rem; transform: rotate(-32deg); }
+.item-coffee   { bottom: 36px; right: 28px; font-size: 3.8rem; }
+.note-right    { bottom: 118px; right: 20px; width: 108px; }
+
+/* 왼쪽에도 배치 (사이드바 접었을 때 보이는 포인트) */
+.item-wrench   { top: 22%; left: 24px; font-size: 3.2rem; transform: rotate(30deg); opacity: 0.75; }
+.item-screw    { top: 52%; left: 32px; font-size: 2.8rem; transform: rotate(-15deg); opacity: 0.75; }
+.item-blueprint{ bottom: 42px; left: 24px; font-size: 3.6rem; transform: rotate(-12deg); opacity: 0.85; }
+
+/* 화면이 좁으면 책상 도구 살짝 작게 */
+@media (max-width: 1100px) {
+    .desk-item, .desk-note, .tape { opacity: 0.25; }
+}
+
 /* 사이드바: 건축가 수첩 */
 section[data-testid="stSidebar"] {
-    background-color: #ebe3d5;
-    border-right: 2px solid #d6cbb9;
-    z-index: 2;
+    background-color: #e9dfd0;
+    border-right: 2px solid #d4c5ad;
+    z-index: 4;
 }
+
 /* 상단 HUD (잘림 방지) */
 .hud-bar {
     display: flex;
@@ -66,15 +108,10 @@ section[data-testid="stSidebar"] {
     margin-bottom: 14px;
     box-shadow: 0 4px 12px rgba(15, 23, 42, 0.15);
 }
-.hud-item {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    min-width: 82px;
-    flex: 1;
-}
+.hud-item { display: flex; flex-direction: column; align-items: center; min-width: 78px; flex: 1; }
 .hud-label { font-size: 0.72rem; color: #94a3b8; margin-bottom: 2px; }
-.hud-value { font-size: 1.05rem; font-weight: 800; white-space: nowrap; }
+.hud-value { font-size: 1.02rem; font-weight: 800; white-space: nowrap; }
+
 .info-card {
     background: linear-gradient(135deg, #f8fafc 0%, #eef2f6 100%);
     border-left: 5px solid #2563eb;
@@ -95,18 +132,18 @@ section[data-testid="stSidebar"] {
 .result-card-success {
     background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
     border: 2px solid #10b981;
-    padding: 24px;
+    padding: 22px;
     border-radius: 16px;
     text-align: center;
-    margin-bottom: 20px;
+    margin-bottom: 18px;
 }
 .result-card-fail {
     background: linear-gradient(135deg, #fef2f2 0%, #fee2e2 100%);
     border: 2px solid #ef4444;
-    padding: 24px;
+    padding: 22px;
     border-radius: 16px;
     text-align: center;
-    margin-bottom: 20px;
+    margin-bottom: 18px;
 }
 .swatch-box {
     display: inline-flex;
@@ -119,33 +156,63 @@ section[data-testid="stSidebar"] {
     font-size: 0.82rem;
     margin-top: 4px;
 }
-.swatch-color {
-    width: 15px; height: 15px; border-radius: 4px;
-    border: 1px solid rgba(0,0,0,0.15);
-}
+.swatch-color { width: 15px; height: 15px; border-radius: 4px; border: 1px solid rgba(0,0,0,0.15); }
+
+/* 전체 화면 성공/실패 스플래시 팝업 */
 .splash-overlay {
-    position: fixed;
-    top: 0; left: 0; width: 100vw; height: 100vh;
-    display: flex; flex-direction: column;
-    justify-content: center; align-items: center;
-    z-index: 9999;
-    backdrop-filter: blur(6px);
-    animation: fadeIn 0.2s ease-out;
+    position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+    display: flex; flex-direction: column; justify-content: center; align-items: center;
+    z-index: 9999; backdrop-filter: blur(6px); animation: fadeIn 0.2s ease-out;
 }
 .splash-success { background: rgba(16, 185, 129, 0.93); color: white; }
 .splash-fail { background: rgba(239, 68, 68, 0.95); color: white; }
 .splash-title { font-size: 3.8rem; font-weight: 900; margin-bottom: 10px; text-shadow: 0 4px 20px rgba(0,0,0,0.25); }
 .splash-sub { font-size: 1.35rem; font-weight: 600; }
+
+/* 💥 붕괴 SVG 전용 역동적 애니메이션 💥 */
+@keyframes quakeShake {
+    0%, 100% { transform: translate(0, 0) rotate(0deg); }
+    15% { transform: translate(-6px, 2px) rotate(-1.5deg); }
+    30% { transform: translate(6px, -2px) rotate(1.5deg); }
+    45% { transform: translate(-5px, 3px) rotate(-2deg); }
+    60% { transform: translate(5px, 0px) rotate(2deg); }
+    75% { transform: translate(-3px, 2px) rotate(-1deg); }
+}
+@keyframes roofFly {
+    0% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+    100% { transform: translate(115px, -52px) rotate(38deg); opacity: 0.9; }
+}
+@keyframes snowCrush {
+    0% { transform: translateY(-28px) scaleY(0.8); opacity: 0.5; }
+    100% { transform: translateY(0) scaleY(1); opacity: 1; }
+}
+@keyframes floodWave {
+    0%, 100% { transform: translateX(0); }
+    50% { transform: translateX(-18px); }
+}
+@keyframes bubbleRise {
+    0% { transform: translateY(0); opacity: 0.85; }
+    100% { transform: translateY(-24px); opacity: 0; }
+}
+@keyframes heatPulse {
+    0%, 100% { opacity: 0.14; }
+    50% { opacity: 0.32; }
+}
 @keyframes fadeIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
 </style>
 
-<!-- 건축가 책상 위 도구들 -->
-<div class="desk-tool tool-hammer">🔨</div>
-<div class="desk-tool tool-ruler">📐</div>
-<div class="desk-tool tool-pencil">✏️</div>
-<div class="desk-tool tool-compass">📏</div>
-<div class="desk-tool tool-coffee">☕</div>
-<div class="desk-tool tool-wrench">🔧</div>
+<!-- 오른쪽 여백: 사이드바를 열어도 항상 선명하게 보이는 아기자기한 건축가 도구들 -->
+<div class="desk-item item-hammer">🔨</div>
+<div class="desk-item item-helmet">🪖</div>
+<div class="desk-item item-ruler">📐</div>
+<div class="desk-item item-pencil">✏️</div>
+<div class="desk-item item-coffee">☕</div>
+<div class="desk-note note-right">📌 CHECK LIST<br>• 코팅 확인!<br>• 지붕 경사<br>• 창호 단열</div>
+
+<!-- 왼쪽 여백: 보조 도구들 -->
+<div class="desk-item item-wrench">🔧</div>
+<div class="desk-item item-screw">🔩</div>
+<div class="desk-item item-blueprint">📜</div>
 """, unsafe_allow_html=True)
 
 # 3. 외장재 색상 및 질감 데이터
@@ -162,7 +229,7 @@ MATERIAL_STYLES = {
     "복합 단열 패널(SIP)": {"color": "#E2E8F0", "stroke": "#475569", "desc": "초고단열 극지용 패널"},
 }
 
-# 4. 외장재별 SVG 무늬(패턴) 정의 생성 함수
+# 4. 외장재별 SVG 무늬(패턴) 정의
 def get_material_pattern(material):
     if material == "벽돌":
         return (
@@ -261,7 +328,7 @@ def get_material_pattern(material):
             '</pattern>'
         )
 
-# 5. 스테이지 1~8 데이터 정의
+# 5. 스테이지 1~8 데이터
 TOTAL_STAGES = 8
 
 STAGES = {
@@ -379,7 +446,7 @@ STAGES = {
     }
 }
 
-# 6. 동적 건축물 일러스트(SVG) 생성 함수 (원인별 역동적 붕괴 디자인 적용!)
+# 6. 동적 건축물 일러스트(SVG) 생성 함수 (애니메이션 붕괴 연출!)
 def generate_building_svg(stage, material, roof, coating, window=None, is_failed=False, fail_type=None):
     mat = MATERIAL_STYLES.get(material, MATERIAL_STYLES["노출 콘크리트"])
     stroke_color = mat["stroke"]
@@ -400,7 +467,6 @@ def generate_building_svg(stage, material, roof, coating, window=None, is_failed
         elif "접합" in window or "방탄" in window: win_color = "#93C5FD"
         elif "강화" in window: win_color = "#BAE6FD"
 
-    # 스테이지별 배경 일러스트
     if stage == 1:
         bg_sky = ("#7DD3FC", "#E0F2FE")
         bg_art = (
@@ -469,7 +535,6 @@ def generate_building_svg(stage, material, roof, coating, window=None, is_failed
             '<rect x="0" y="188" width="400" height="42" fill="#F8FAFC"/>'
         )
 
-    # 기본 지붕 SVG
     if "박공" in roof:
         roof_svg = '<polygon points="105,130 200,65 295,130" fill="#334155" stroke="#1E293B" stroke-width="3"/>'
     elif "돔" in roof:
@@ -477,7 +542,6 @@ def generate_building_svg(stage, material, roof, coating, window=None, is_failed
     else:
         roof_svg = '<rect x="110" y="116" width="180" height="16" rx="2" fill="#334155" stroke="#1E293B" stroke-width="2"/>'
 
-    # 정상 건물 본체
     building_body = (
         f'<rect x="120" y="130" width="160" height="90" fill="url(#wallPat)" stroke="{stroke_color}" stroke-width="3"/>'
         f'{gloss_svg}'
@@ -490,80 +554,86 @@ def generate_building_svg(stage, material, roof, coating, window=None, is_failed
         f'{roof_svg}'
     )
 
-    # 💥 원인별 역동적 붕괴 연출!
     if is_failed:
-        if fail_type == "snow":  # 폭설: 지붕이 눈더미에 푹 주저앉음
+        if fail_type == "snow":
             building_body = (
-                f'<polygon points="120,135 200,152 280,135 292,220 108,220" fill="url(#wallPat)" stroke="{stroke_color}" stroke-width="3"/>'
-                f'<polygon points="105,126 200,154 295,126 290,142 200,168 110,142" fill="#334155" stroke="#1E293B" stroke-width="2"/>'
-                f'<path d="M108,125 Q150,82 200,108 Q250,82 292,125 Q245,148 200,156 Q155,148 108,125 Z" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2"/>'
-                f'<path d="M155,165 L170,192 L158,218" stroke="#1F2937" stroke-width="3" fill="none"/>'
-                f'<path d="M242,162 L230,190 L246,218" stroke="#1F2937" stroke-width="3" fill="none"/>'
-                f'<text x="200" y="54" font-size="20" font-weight="bold" fill="#DC2626" text-anchor="middle">❄️ 폭설 하중으로 지붕 함몰!</text>'
+                f'<g style="animation: quakeShake 0.4s ease-out;">'
+                f'<polygon points="116,138 200,162 284,138 296,220 104,220" fill="url(#wallPat)" stroke="{stroke_color}" stroke-width="3"/>'
+                f'<polygon points="102,128 200,164 298,128 292,146 200,176 108,146" fill="#334155" stroke="#1E293B" stroke-width="2"/>'
+                f'<path d="M104,126 Q150,72 200,104 Q250,72 296,126 Q248,154 200,164 Q152,154 104,126 Z" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2" style="animation: snowCrush 0.8s ease-out forwards;"/>'
+                f'<path d="M150,172 L168,196 L154,220" stroke="#1F2937" stroke-width="3.5" fill="none"/>'
+                f'<path d="M248,168 L232,194 L250,220" stroke="#1F2937" stroke-width="3.5" fill="none"/>'
+                f'</g>'
+                f'<text x="200" y="50" font-size="20" font-weight="bold" fill="#DC2626" text-anchor="middle">❄️ 콰직! 폭설 하중으로 지붕 함몰!</text>'
             )
-        elif fail_type == "quake":  # 지진: 건물이 조각나고 기울어지며 파편 폭발
+        elif fail_type == "quake":
             building_body = (
-                f'<g transform="translate(-14,8) rotate(-14, 155, 220)">'
+                f'<g style="animation: quakeShake 0.45s infinite;">'
+                f'<g transform="translate(-18,10) rotate(-18, 155, 220)">'
                 f'<rect x="118" y="138" width="76" height="82" fill="url(#wallPat)" stroke="{stroke_color}" stroke-width="3"/>'
                 f'<rect x="135" y="155" width="30" height="28" fill="{win_color}" stroke="#1E293B" stroke-width="2"/>'
                 f'</g>'
-                f'<g transform="translate(18,10) rotate(18, 245, 220)">'
+                f'<g transform="translate(22,12) rotate(22, 245, 220)">'
                 f'<rect x="204" y="132" width="78" height="88" fill="url(#wallPat)" stroke="{stroke_color}" stroke-width="3"/>'
                 f'<rect x="225" y="152" width="30" height="28" fill="{win_color}" stroke="#1E293B" stroke-width="2"/>'
                 f'</g>'
-                f'<rect x="165" y="195" width="22" height="16" fill="{mat["color"]}" transform="rotate(30,176,203)"/>'
-                f'<rect x="210" y="205" width="18" height="14" fill="#475569" transform="rotate(-25,219,212)"/>'
-                f'<circle cx="110" cy="212" r="18" fill="#E5E7EB" opacity="0.82"/>'
-                f'<circle cx="290" cy="214" r="22" fill="#D1D5DB" opacity="0.8"/>'
-                f'<text x="200" y="54" font-size="20" font-weight="bold" fill="#DC2626" text-anchor="middle">🫨 강진으로 구조체 분열·붕괴!</text>'
+                f'<rect x="165" y="192" width="24" height="16" fill="{mat["color"]}" transform="rotate(35,176,200)"/>'
+                f'<rect x="210" y="202" width="20" height="14" fill="#475569" transform="rotate(-30,219,210)"/>'
+                f'<circle cx="105" cy="210" r="22" fill="#E5E7EB" opacity="0.85"/>'
+                f'<circle cx="295" cy="212" r="26" fill="#D1D5DB" opacity="0.85"/>'
+                f'</g>'
+                f'<text x="200" y="50" font-size="20" font-weight="bold" fill="#DC2626" text-anchor="middle">🫨 우르릉! 강진으로 완전 분열!</text>'
             )
-        elif fail_type == "wind":  # 강풍/눈보라: 지붕이 뜯겨 옆으로 날아감
+        elif fail_type == "wind":
             building_body = (
-                f'<g transform="rotate(-4, 200, 220)">'
+                f'<g transform="rotate(-5, 200, 220)">'
                 f'<rect x="120" y="132" width="160" height="88" fill="url(#wallPat)" stroke="{stroke_color}" stroke-width="3"/>'
                 f'<rect x="142" y="152" width="36" height="32" fill="{win_color}" stroke="#334155" stroke-width="2"/>'
                 f'<rect x="222" y="152" width="36" height="32" fill="{win_color}" stroke="#334155" stroke-width="2"/>'
                 f'</g>'
-                f'<g transform="translate(88, -32) rotate(32, 200, 100)">{roof_svg}</g>'
-                f'<path d="M25,110 Q90,95 140,115 T255,105" stroke="white" stroke-width="3.5" fill="none" opacity="0.8"/>'
-                f'<path d="M10,145 Q75,130 130,150" stroke="white" stroke-width="3" fill="none" opacity="0.7"/>'
-                f'<text x="200" y="54" font-size="20" font-weight="bold" fill="#DC2626" text-anchor="middle">💨 강풍에 지붕 파손·이탈!</text>'
+                f'<g style="animation: roofFly 1.1s ease-out forwards;">{roof_svg}</g>'
+                f'<path d="M18,108 Q85,92 145,112 T265,102" stroke="white" stroke-width="4" fill="none" opacity="0.85"/>'
+                f'<path d="M8,148 Q75,128 135,152" stroke="white" stroke-width="3" fill="none" opacity="0.75"/>'
+                f'<text x="200" y="50" font-size="20" font-weight="bold" fill="#DC2626" text-anchor="middle">💨 휘이잉! 지붕이 날아갔습니다!</text>'
             )
-        elif fail_type == "flood":  # 홍수/침수: 물이 허리까지 차오름
+        elif fail_type == "flood":
             building_body = (
-                f'<g transform="rotate(5, 200, 220)">{building_body}</g>'
-                f'<rect x="0" y="164" width="400" height="66" fill="#2563EB" opacity="0.76"/>'
-                f'<path d="M0 164 Q25 154 50 164 T100 164 T150 164 T200 164 T250 164 T300 164 T350 164 T400 164" stroke="#93C5FD" stroke-width="3" fill="none"/>'
-                f'<text x="200" y="54" font-size="20" font-weight="bold" fill="#DC2626" text-anchor="middle">🌊 침수·수압으로 건물 마비!</text>'
-            )
-        elif fail_type == "corrosion":  # 염분/산성비 부식: 녹물·산성 얼룩이 줄줄 흐름
-            building_body = (
-                f'<g transform="rotate(4, 200, 220)">{building_body}'
-                f'<path d="M135,130 L135,195 M165,130 L165,205 M205,130 L205,180 M250,130 L250,210" stroke="#7F1D1D" stroke-width="6" opacity="0.55"/>'
-                f'<circle cx="150" cy="170" r="11" fill="#1F2937" opacity="0.65"/>'
-                f'<circle cx="240" cy="192" r="14" fill="#3F6212" opacity="0.6"/>'
-                f'<path d="M180,140 L190,165 L176,188" stroke="#111827" stroke-width="3" fill="none"/>'
+                f'<g transform="rotate(6, 200, 220)">{building_body}</g>'
+                f'<g style="animation: floodWave 2s ease-in-out infinite;">'
+                f'<rect x="-20" y="160" width="440" height="72" fill="#2563EB" opacity="0.78"/>'
+                f'<path d="M-20 160 Q10 148 40 160 T100 160 T160 160 T220 160 T280 160 T340 160 T420 160" stroke="#93C5FD" stroke-width="3.5" fill="none"/>'
                 f'</g>'
-                f'<text x="200" y="54" font-size="20" font-weight="bold" fill="#DC2626" text-anchor="middle">🧪 화학 부식으로 외벽 손상!</text>'
+                f'<text x="200" y="50" font-size="20" font-weight="bold" fill="#DC2626" text-anchor="middle">🌊 철퍽! 침수·수압으로 마비!</text>'
             )
-        elif fail_type == "heat":  # 폭염/자외선: 붉은 열기·균열·뒤틀림
+        elif fail_type == "corrosion":
             building_body = (
-                f'<g transform="skewX(-6) translate(16,0)">{building_body}'
-                f'<path d="M150,140 L170,175 L155,215" stroke="#991B1B" stroke-width="3" fill="none"/>'
-                f'<path d="M230,145 L218,180 L238,210" stroke="#991B1B" stroke-width="3" fill="none"/>'
+                f'<g transform="rotate(5, 200, 220)">{building_body}'
+                f'<path d="M135,130 L135,198 M165,130 L165,208 M205,130 L205,184 M250,130 L250,214" stroke="#7F1D1D" stroke-width="7" opacity="0.6"/>'
+                f'<circle cx="150" cy="172" r="12" fill="#1F2937" opacity="0.7"/>'
+                f'<circle cx="240" cy="192" r="15" fill="#3F6212" opacity="0.65"/>'
+                f'<circle cx="150" cy="155" r="4" fill="#A3E635" style="animation: bubbleRise 1.4s infinite;"/>'
+                f'<circle cx="235" cy="170" r="5" fill="#A3E635" style="animation: bubbleRise 1.8s infinite;"/>'
                 f'</g>'
-                f'<rect x="0" y="0" width="400" height="226" fill="#EF4444" opacity="0.18"/>'
-                f'<path d="M130,90 Q140,70 130,50" stroke="#F97316" stroke-width="3" fill="none" opacity="0.8"/>'
-                f'<path d="M265,95 Q275,75 265,55" stroke="#F97316" stroke-width="3" fill="none" opacity="0.8"/>'
-                f'<text x="200" y="54" font-size="20" font-weight="bold" fill="#DC2626" text-anchor="middle">🔥 폭염·열변형으로 균열 발생!</text>'
+                f'<text x="200" y="50" font-size="20" font-weight="bold" fill="#DC2626" text-anchor="middle">🧪 보글보글! 화학 부식으로 붕괴!</text>'
             )
-        else:  # 기본 균열·기울어짐 (동결융해/습기/일반)
+        elif fail_type == "heat":
             building_body = (
-                f'<g transform="rotate(8, 200, 220)">{building_body}'
-                f'<path d="M160 120 L180 155 L165 185 L190 220" stroke="#1F2937" stroke-width="3.5" fill="none"/>'
-                f'<path d="M235 135 L220 170 L240 195" stroke="#1F2937" stroke-width="3" fill="none"/>'
+                f'<g transform="skewX(-8) translate(20,0)">{building_body}'
+                f'<path d="M150,140 L170,175 L155,215" stroke="#991B1B" stroke-width="3.5" fill="none"/>'
+                f'<path d="M230,145 L218,180 L238,210" stroke="#991B1B" stroke-width="3.5" fill="none"/>'
                 f'</g>'
-                f'<text x="200" y="54" font-size="20" font-weight="bold" fill="#DC2626" text-anchor="middle">⚠️ 외벽 균열 및 붕괴 위험!</text>'
+                f'<rect x="0" y="0" width="400" height="226" fill="#EF4444" style="animation: heatPulse 1.3s infinite;"/>'
+                f'<path d="M130,90 Q145,65 130,40" stroke="#F97316" stroke-width="4" fill="none" opacity="0.85"/>'
+                f'<path d="M265,95 Q280,70 265,45" stroke="#F97316" stroke-width="4" fill="none" opacity="0.85"/>'
+                f'<text x="200" y="50" font-size="20" font-weight="bold" fill="#DC2626" text-anchor="middle">🔥 이글이글! 폭염 열변형 붕괴!</text>'
+            )
+        else:
+            building_body = (
+                f'<g transform="rotate(9, 200, 220)" style="animation: quakeShake 0.4s ease-out;">{building_body}'
+                f'<path d="M160 120 L180 155 L165 185 L190 220" stroke="#1F2937" stroke-width="4" fill="none"/>'
+                f'<path d="M235 135 L220 170 L240 195" stroke="#1F2937" stroke-width="3.5" fill="none"/>'
+                f'</g>'
+                f'<text x="200" y="50" font-size="20" font-weight="bold" fill="#DC2626" text-anchor="middle">⚠️ 쩍! 외벽 균열 및 붕괴!</text>'
             )
 
     coat_badge = "✨코팅(유광)" if is_coated else "무코팅(무광)"
@@ -582,7 +652,7 @@ def generate_building_svg(stage, material, roof, coating, window=None, is_failed
 """
     return "\n".join(line.strip() for line in svg.splitlines() if line.strip())
 
-# 7. 판정 로직 (fail_type 반환 추가!)
+# 7. 판정 로직
 def evaluate_design(stage, material, roof, coating, structure, window=None):
     if stage == 1:
         if coating == "무코팅 (자연 그대로)":

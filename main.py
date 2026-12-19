@@ -4,7 +4,7 @@ import time
 # 1. 페이지 기본 설정
 st.set_page_config(page_title="무너지면 다시 짓는 건축가", page_icon="🏗️", layout="centered")
 
-# 2. 커스텀 CSS (아기자기한 건축가 책상 + 테이프 + 커피 얼룩 + 선명한 도구들 + 애니메이션)
+# 2. 커스텀 CSS (아기자기한 건축가 책상 + 양쪽 균형 잡힌 다양한 크기의 도구들)
 st.markdown("""
 <style>
 /* 전체 배경: 따뜻한 우드톤 위 모눈종이 설계 책상 */
@@ -19,7 +19,7 @@ st.markdown("""
     background-size: 100% 100%, 60px 60px, 60px 60px, 12px 12px, 12px 12px;
 }
 
-/* 메인 작업 영역: 마스킹 테이프로 고정된 설계 도면 종이 */
+/* 메인 작업 영역: 설계 도면 종이 */
 .block-container {
     position: relative;
     z-index: 2;
@@ -33,21 +33,7 @@ st.markdown("""
     max-width: 760px;
 }
 
-/* 도면 모서리 마스킹 테이프 효과 */
-.tape {
-    position: fixed;
-    width: 90px;
-    height: 26px;
-    background: rgba(253, 230, 138, 0.72);
-    border: 1px dashed rgba(180, 130, 50, 0.35);
-    box-shadow: 0 2px 4px rgba(0,0,0,0.08);
-    z-index: 3;
-    pointer-events: none;
-}
-.tape-tl { top: 24px; left: calc(50% - 380px); transform: rotate(-28deg); }
-.tape-tr { top: 24px; right: calc(50% - 380px); transform: rotate(28deg); }
-
-/* 책상 위 아기자기한 도구들 (사이드바·메인카드에 안 가려지게 배치) */
+/* 책상 위 아기자기한 도구들 (왼쪽/오른쪽 균형 배치, 크기 다양화) */
 .desk-item {
     position: fixed;
     pointer-events: none;
@@ -67,25 +53,30 @@ st.markdown("""
     padding: 10px 12px;
     border-radius: 4px;
     box-shadow: 3px 4px 10px rgba(0,0,0,0.12);
-    transform: rotate(-8deg);
+    transform: rotate(-7deg);
     line-height: 1.35;
 }
-/* 왼쪽 여백 소품 (사이드바가 열려도 보이도록 left 값 조정) */
-.item-hammer   { top: 14%; right: 26px; font-size: 4.2rem; transform: rotate(-25deg); }
-.item-helmet   { top: 30%; right: 30px; font-size: 3.4rem; transform: rotate(10deg); }
-.item-ruler    { top: 46%; right: 22px; font-size: 4rem; transform: rotate(18deg); }
-.item-pencil   { top: 61%; right: 38px; font-size: 3.2rem; transform: rotate(-32deg); }
-.item-coffee   { bottom: 36px; right: 28px; font-size: 3.8rem; }
-.note-right    { bottom: 118px; right: 20px; width: 108px; }
 
-/* 왼쪽에도 배치 (사이드바 접었을 때 보이는 포인트) */
-.item-wrench   { top: 22%; left: 24px; font-size: 3.2rem; transform: rotate(30deg); opacity: 0.75; }
-.item-screw    { top: 52%; left: 32px; font-size: 2.8rem; transform: rotate(-15deg); opacity: 0.75; }
-.item-blueprint{ bottom: 42px; left: 24px; font-size: 3.6rem; transform: rotate(-12deg); opacity: 0.85; }
+/* 왼쪽 책상 도구 (사이드바가 열려 있어도 보이게 중앙 왼쪽 여백에 배치) */
+.left-hammer    { top: 10%; left: 265px; font-size: 4.5rem; transform: rotate(-28deg); }
+.left-bolt      { top: 24%; left: 295px; font-size: 2.1rem; transform: rotate(22deg); }
+.left-blueprint { top: 34%; left: 255px; font-size: 3.8rem; transform: rotate(12deg); }
+.left-wrench    { top: 50%; left: 278px; font-size: 3.1rem; transform: rotate(-40deg); }
+.left-tape      { top: 64%; left: 262px; font-size: 2.6rem; transform: rotate(15deg); }
+.left-helmet    { bottom: 11%; left: 260px; font-size: 4.2rem; transform: rotate(-10deg); }
+.left-nut       { bottom: 4%; left: 325px; font-size: 1.9rem; transform: rotate(35deg); }
 
-/* 화면이 좁으면 책상 도구 살짝 작게 */
-@media (max-width: 1100px) {
-    .desk-item, .desk-note, .tape { opacity: 0.25; }
+/* 오른쪽 책상 도구 (크기 대·중·소 믹스) */
+.right-ruler    { top: 9%; right: 28px; font-size: 4.6rem; transform: rotate(18deg); }
+.right-pencil   { top: 24%; right: 62px; font-size: 2.5rem; transform: rotate(-35deg); }
+.right-saw      { top: 36%; right: 24px; font-size: 3.9rem; transform: rotate(25deg); }
+.right-screw    { top: 50%; right: 48px; font-size: 2.0rem; transform: rotate(-18deg); }
+.note-right     { top: 58%; right: 18px; width: 108px; }
+.right-coffee   { bottom: 5%; right: 28px; font-size: 4.1rem; transform: rotate(-6deg); }
+
+/* 사이드바를 닫았을 때 왼쪽 가장자리에도 소품이 어우러지도록 */
+@media (max-width: 1280px) {
+    .desk-item, .desk-note { opacity: 0.35; }
 }
 
 /* 사이드바: 건축가 수첩 */
@@ -201,18 +192,22 @@ section[data-testid="stSidebar"] {
 @keyframes fadeIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
 </style>
 
-<!-- 오른쪽 여백: 사이드바를 열어도 항상 선명하게 보이는 아기자기한 건축가 도구들 -->
-<div class="desk-item item-hammer">🔨</div>
-<div class="desk-item item-helmet">🪖</div>
-<div class="desk-item item-ruler">📐</div>
-<div class="desk-item item-pencil">✏️</div>
-<div class="desk-item item-coffee">☕</div>
-<div class="desk-note note-right">📌 CHECK LIST<br>• 코팅 확인!<br>• 지붕 경사<br>• 창호 단열</div>
+<!-- 왼쪽 여백 도구들 (크기 다양) -->
+<div class="desk-item left-hammer">🔨</div>
+<div class="desk-item left-bolt">🔩</div>
+<div class="desk-item left-blueprint">📜</div>
+<div class="desk-item left-wrench">🔧</div>
+<div class="desk-item left-tape">📏</div>
+<div class="desk-item left-helmet">🪖</div>
+<div class="desk-item left-nut">⚙️</div>
 
-<!-- 왼쪽 여백: 보조 도구들 -->
-<div class="desk-item item-wrench">🔧</div>
-<div class="desk-item item-screw">🔩</div>
-<div class="desk-item item-blueprint">📜</div>
+<!-- 오른쪽 여백 도구들 (크기 다양) -->
+<div class="desk-item right-ruler">📐</div>
+<div class="desk-item right-pencil">✏️</div>
+<div class="desk-item right-saw">🪚</div>
+<div class="desk-item right-screw">🪛</div>
+<div class="desk-note note-right">📌 CHECK LIST<br>• 코팅 확인!<br>• 지붕 색상<br>• 창호 단열</div>
+<div class="desk-item right-coffee">☕</div>
 """, unsafe_allow_html=True)
 
 # 3. 외장재 색상 및 질감 데이터
@@ -446,8 +441,8 @@ STAGES = {
     }
 }
 
-# 6. 동적 건축물 일러스트(SVG) 생성 함수 (애니메이션 붕괴 연출!)
-def generate_building_svg(stage, material, roof, coating, window=None, is_failed=False, fail_type=None):
+# 6. 동적 건축물 일러스트(SVG) 생성 함수 (지붕 색상 roof_color 반영!)
+def generate_building_svg(stage, material, roof, coating, roof_color="#334155", window=None, is_failed=False, fail_type=None):
     mat = MATERIAL_STYLES.get(material, MATERIAL_STYLES["노출 콘크리트"])
     stroke_color = mat["stroke"]
     pattern_def = get_material_pattern(material)
@@ -536,11 +531,11 @@ def generate_building_svg(stage, material, roof, coating, window=None, is_failed
         )
 
     if "박공" in roof:
-        roof_svg = '<polygon points="105,130 200,65 295,130" fill="#334155" stroke="#1E293B" stroke-width="3"/>'
+        roof_svg = f'<polygon points="105,130 200,65 295,130" fill="{roof_color}" stroke="#1E293B" stroke-width="3"/>'
     elif "돔" in roof:
-        roof_svg = '<path d="M 115 130 A 85 65 0 0 1 285 130 Z" fill="#475569" stroke="#1E293B" stroke-width="3"/>'
+        roof_svg = f'<path d="M 115 130 A 85 65 0 0 1 285 130 Z" fill="{roof_color}" stroke="#1E293B" stroke-width="3"/>'
     else:
-        roof_svg = '<rect x="110" y="116" width="180" height="16" rx="2" fill="#334155" stroke="#1E293B" stroke-width="2"/>'
+        roof_svg = f'<rect x="110" y="116" width="180" height="16" rx="2" fill="{roof_color}" stroke="#1E293B" stroke-width="2"/>'
 
     building_body = (
         f'<rect x="120" y="130" width="160" height="90" fill="url(#wallPat)" stroke="{stroke_color}" stroke-width="3"/>'
@@ -559,7 +554,7 @@ def generate_building_svg(stage, material, roof, coating, window=None, is_failed
             building_body = (
                 f'<g style="animation: quakeShake 0.4s ease-out;">'
                 f'<polygon points="116,138 200,162 284,138 296,220 104,220" fill="url(#wallPat)" stroke="{stroke_color}" stroke-width="3"/>'
-                f'<polygon points="102,128 200,164 298,128 292,146 200,176 108,146" fill="#334155" stroke="#1E293B" stroke-width="2"/>'
+                f'<polygon points="102,128 200,164 298,128 292,146 200,176 108,146" fill="{roof_color}" stroke="#1E293B" stroke-width="2"/>'
                 f'<path d="M104,126 Q150,72 200,104 Q250,72 296,126 Q248,154 200,164 Q152,154 104,126 Z" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2" style="animation: snowCrush 0.8s ease-out forwards;"/>'
                 f'<path d="M150,172 L168,196 L154,220" stroke="#1F2937" stroke-width="3.5" fill="none"/>'
                 f'<path d="M248,168 L232,194 L250,220" stroke="#1F2937" stroke-width="3.5" fill="none"/>'
@@ -578,7 +573,7 @@ def generate_building_svg(stage, material, roof, coating, window=None, is_failed
                 f'<rect x="225" y="152" width="30" height="28" fill="{win_color}" stroke="#1E293B" stroke-width="2"/>'
                 f'</g>'
                 f'<rect x="165" y="192" width="24" height="16" fill="{mat["color"]}" transform="rotate(35,176,200)"/>'
-                f'<rect x="210" y="202" width="20" height="14" fill="#475569" transform="rotate(-30,219,210)"/>'
+                f'<rect x="210" y="202" width="20" height="14" fill="{roof_color}" transform="rotate(-30,219,210)"/>'
                 f'<circle cx="105" cy="210" r="22" fill="#E5E7EB" opacity="0.85"/>'
                 f'<circle cx="295" cy="212" r="26" fill="#D1D5DB" opacity="0.85"/>'
                 f'</g>'
@@ -845,6 +840,7 @@ else:
         )
     with c2:
         roof = st.selectbox("2. 지붕 디자인", stage_data["options"]["roof"])
+        roof_color = st.color_picker("🎨 지붕 색깔 선택", "#334155")
 
     c3, c4 = st.columns(2)
     with c3:
@@ -857,7 +853,7 @@ else:
         window = st.selectbox("5. 🪟 창문(유리) 자재 [난이도 UP]", stage_data["options"]["window"])
 
     st.markdown("##### 👀 실시간 설계 미리보기")
-    st.markdown(generate_building_svg(cur_stage, material, roof, coating, window, is_failed=False), unsafe_allow_html=True)
+    st.markdown(generate_building_svg(cur_stage, material, roof, coating, roof_color, window, is_failed=False), unsafe_allow_html=True)
 
     st.write("")
     if st.button("🔨 설계 확정 및 건설 시뮬레이션 시작", type="primary", use_container_width=True):
@@ -886,7 +882,7 @@ else:
         time.sleep(1.4)
         splash.empty()
 
-        result_svg = generate_building_svg(cur_stage, material, roof, coating, window, is_failed=(not success), fail_type=fail_type)
+        result_svg = generate_building_svg(cur_stage, material, roof, coating, roof_color, window, is_failed=(not success), fail_type=fail_type)
 
         if success:
             st.session_state.score += pts

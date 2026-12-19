@@ -1,92 +1,195 @@
 import streamlit as st
+import streamlit.components.v1 as components
 import time
 
 # 1. 페이지 기본 설정
 st.set_page_config(page_title="무너지면 다시 짓는 건축가", page_icon="🏗️", layout="centered")
 
-# 2. 커스텀 CSS (아기자기한 건축가 책상 + 양쪽 균형 잡힌 다양한 크기의 도구들)
+# 지붕 테두리 색상을 지붕 색보다 자연스럽게 어둡게 계산하는 함수
+def darken_hex(hex_color, factor=0.68):
+    hex_color = hex_color.lstrip("#")
+    if len(hex_color) != 6:
+        return "#1E293B"
+    r = max(0, int(int(hex_color[0:2], 16) * factor))
+    g = max(0, int(int(hex_color[2:4], 16) * factor))
+    b = max(0, int(int(hex_color[4:6], 16) * factor))
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+# 성공 / 실패 효과음 재생 함수 (건물 붕괴·파편 소리 강화!)
+def play_sfx(is_success=True):
+    if is_success:
+        js = """
+        <script>
+        try {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const notes = [523.25, 659.25, 783.99, 1046.50]; // 도-미-솔-도
+            notes.forEach((freq, i) => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.11);
+                gain.gain.setValueAtTime(0.18, ctx.currentTime + i * 0.11);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.11 + 0.35);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(ctx.currentTime + i * 0.11);
+                osc.stop(ctx.currentTime + i * 0.11 + 0.35);
+            });
+        } catch(e) {}
+        </script>
+        """
+    else:
+        js = """
+        <script>
+        try {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            const now = ctx.currentTime;
+
+            // 1. 묵직한 저음 붕괴 럼블 (바닥이 울리며 주저앉는 소리)
+            const subOsc = ctx.createOscillator();
+            const subGain = ctx.createGain();
+            subOsc.type = 'triangle';
+            subOsc.frequency.setValueAtTime(110, now);
+            subOsc.frequency.exponentialRampToValueAtTime(28, now + 0.9);
+            subGain.gain.setValueAtTime(0.45, now);
+            subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+            subOsc.connect(subGain);
+            subGain.connect(ctx.destination);
+            subOsc.start(now);
+            subOsc.stop(now + 0.95);
+
+            // 2. 콘크리트·벽돌이 와르르 부서지는 노이즈 버퍼 생성
+            const bufferSize = ctx.sampleRate * 1.1;
+            const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+            const output = noiseBuffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                output[i] = Math.random() * 2 - 1;
+            }
+
+            // 메인 붕괴 파열음 (로우패스 필터로 묵직한 돌 먼지 느낌)
+            const crash = ctx.createBufferSource();
+            crash.buffer = noiseBuffer;
+            const filter = ctx.createBiquadFilter();
+            filter.type = 'lowpass';
+            filter.frequency.setValueAtTime(1400, now);
+            filter.frequency.exponentialRampToValueAtTime(180, now + 1.0);
+            const crashGain = ctx.createGain();
+            crashGain.gain.setValueAtTime(0.38, now);
+            crashGain.gain.exponentialRampToValueAtTime(0.001, now + 1.05);
+            crash.connect(filter);
+            filter.connect(crashGain);
+            crashGain.connect(ctx.destination);
+            crash.start(now);
+            crash.stop(now + 1.05);
+
+            // 3. 파편(돌조각/유리)이 불규칙하게 튀는 소리
+            const debrisTimes = [0.08, 0.19, 0.31, 0.44, 0.58, 0.72];
+            debrisTimes.forEach((t, idx) => {
+                const dSrc = ctx.createBufferSource();
+                dSrc.buffer = noiseBuffer;
+                const dFilter = ctx.createBiquadFilter();
+                dFilter.type = 'bandpass';
+                dFilter.frequency.setValueAtTime(1800 + Math.random() * 2200, now + t);
+                dFilter.Q.setValueAtTime(2.5, now + t);
+                const dGain = ctx.createGain();
+                dGain.gain.setValueAtTime(0.22 - idx * 0.025, now + t);
+                dGain.gain.exponentialRampToValueAtTime(0.001, now + t + 0.12);
+                dSrc.connect(dFilter);
+                dFilter.connect(dGain);
+                dGain.connect(ctx.destination);
+                dSrc.start(now + t);
+                dSrc.stop(now + t + 0.14);
+            });
+        } catch(e) {}
+        </script>
+        """
+    components.html(js, height=0, width=0)
+
+# 2. 커스텀 CSS (실사풍 SVG 건축가 책상 소품 + 자유분방한 배치)
 st.markdown("""
 <style>
-/* 전체 배경: 따뜻한 우드톤 위 모눈종이 설계 책상 */
+/* 전체 배경: 따뜻한 우드톤 위 모눈종이 설계 매트 */
 .stApp {
-    background-color: #ede0cc;
+    background-color: #ebe0cf;
     background-image:
-        radial-gradient(circle at 86% 86%, transparent 48px, rgba(120, 82, 48, 0.12) 49px, rgba(120, 82, 48, 0.12) 54px, transparent 55px),
-        linear-gradient(rgba(139, 115, 85, 0.15) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(139, 115, 85, 0.15) 1px, transparent 1px),
-        linear-gradient(rgba(139, 115, 85, 0.06) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(139, 115, 85, 0.06) 1px, transparent 1px);
+        radial-gradient(circle at 88% 84%, transparent 52px, rgba(110, 72, 38, 0.10) 53px, rgba(110, 72, 38, 0.10) 59px, transparent 60px),
+        linear-gradient(rgba(128, 102, 72, 0.14) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(128, 102, 72, 0.14) 1px, transparent 1px),
+        linear-gradient(rgba(128, 102, 72, 0.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(128, 102, 72, 0.05) 1px, transparent 1px);
     background-size: 100% 100%, 60px 60px, 60px 60px, 12px 12px, 12px 12px;
 }
 
-/* 메인 작업 영역: 설계 도면 종이 */
+/* 메인 작업 영역: 책상 위 깔끔한 설계 도면 종이 */
 .block-container {
     position: relative;
     z-index: 2;
-    background: rgba(255, 253, 248, 0.97);
-    border: 2px solid #d4c5ad;
-    border-radius: 16px;
+    background: rgba(255, 253, 249, 0.97);
+    border: 1.5px solid #d5c7b2;
+    border-radius: 14px;
     padding: 2rem 2.2rem !important;
-    margin-top: 2rem;
+    margin-top: 1.8rem;
     margin-bottom: 2.5rem;
-    box-shadow: 0 16px 40px rgba(82, 62, 38, 0.18);
+    box-shadow: 0 18px 42px rgba(72, 54, 34, 0.18);
     max-width: 760px;
 }
 
-/* 책상 위 아기자기한 도구들 (왼쪽/오른쪽 균형 배치, 크기 다양화) */
-.desk-item {
+/* 실사풍 SVG 책상 도구 공통 */
+.desk-svg {
     position: fixed;
     pointer-events: none;
     z-index: 1;
-    filter: drop-shadow(4px 6px 5px rgba(70, 50, 30, 0.25));
+    filter: drop-shadow(5px 9px 7px rgba(55, 38, 22, 0.28));
     user-select: none;
-    line-height: 1;
 }
+
+/* 자유분방하게 흩어진 배치 (일렬 X, 자연스러운 각도와 크기) */
+.svg-hammer    { top: 7%;  left: 248px; width: 130px; transform: rotate(-34deg); }
+.svg-blueprint { top: 38%; left: 235px; width: 120px; transform: rotate(19deg); }
+.svg-wrench    { bottom: 13%; left: 272px; width: 105px; transform: rotate(-62deg); }
+
+.svg-ruler     { top: 6%;  right: 34px; width: 138px; transform: rotate(21deg); }
+.svg-pencil    { top: 27%; right: 64px; width: 118px; transform: rotate(-42deg); }
+.svg-coffee    { bottom: 6%; right: 26px; width: 110px; transform: rotate(-8deg); }
+
 .desk-note {
     position: fixed;
     pointer-events: none;
     z-index: 1;
-    background: #fef08a;
+    background: linear-gradient(180deg, #fef08a 0%, #fde047 100%);
     color: #713f12;
-    font-size: 0.78rem;
+    font-size: 0.76rem;
     font-weight: 700;
-    padding: 10px 12px;
-    border-radius: 4px;
-    box-shadow: 3px 4px 10px rgba(0,0,0,0.12);
-    transform: rotate(-7deg);
-    line-height: 1.35;
+    padding: 12px 14px;
+    border-radius: 2px;
+    box-shadow: 4px 6px 12px rgba(60, 40, 20, 0.18);
+    transform: rotate(-11deg);
+    line-height: 1.45;
+    top: 51%;
+    right: 24px;
+    width: 116px;
+}
+.desk-note::before {
+    content: "";
+    position: absolute;
+    top: -8px; left: 32px; width: 46px; height: 15px;
+    background: rgba(255, 255, 255, 0.55);
+    border: 1px solid rgba(200, 180, 150, 0.35);
+    transform: rotate(4deg);
 }
 
-/* 왼쪽 책상 도구 (사이드바가 열려 있어도 보이게 중앙 왼쪽 여백에 배치) */
-.left-hammer    { top: 10%; left: 265px; font-size: 4.5rem; transform: rotate(-28deg); }
-.left-bolt      { top: 24%; left: 295px; font-size: 2.1rem; transform: rotate(22deg); }
-.left-blueprint { top: 34%; left: 255px; font-size: 3.8rem; transform: rotate(12deg); }
-.left-wrench    { top: 50%; left: 278px; font-size: 3.1rem; transform: rotate(-40deg); }
-.left-tape      { top: 64%; left: 262px; font-size: 2.6rem; transform: rotate(15deg); }
-.left-helmet    { bottom: 11%; left: 260px; font-size: 4.2rem; transform: rotate(-10deg); }
-.left-nut       { bottom: 4%; left: 325px; font-size: 1.9rem; transform: rotate(35deg); }
-
-/* 오른쪽 책상 도구 (크기 대·중·소 믹스) */
-.right-ruler    { top: 9%; right: 28px; font-size: 4.6rem; transform: rotate(18deg); }
-.right-pencil   { top: 24%; right: 62px; font-size: 2.5rem; transform: rotate(-35deg); }
-.right-saw      { top: 36%; right: 24px; font-size: 3.9rem; transform: rotate(25deg); }
-.right-screw    { top: 50%; right: 48px; font-size: 2.0rem; transform: rotate(-18deg); }
-.note-right     { top: 58%; right: 18px; width: 108px; }
-.right-coffee   { bottom: 5%; right: 28px; font-size: 4.1rem; transform: rotate(-6deg); }
-
-/* 사이드바를 닫았을 때 왼쪽 가장자리에도 소품이 어우러지도록 */
-@media (max-width: 1280px) {
-    .desk-item, .desk-note { opacity: 0.35; }
+@media (max-width: 1220px) {
+    .desk-svg, .desk-note { opacity: 0.32; }
 }
 
 /* 사이드바: 건축가 수첩 */
 section[data-testid="stSidebar"] {
-    background-color: #e9dfd0;
-    border-right: 2px solid #d4c5ad;
+    background-color: #e7ddd0;
+    border-right: 1.5px solid #d4c5ad;
     z-index: 4;
 }
 
-/* 상단 HUD (잘림 방지) */
+/* 상단 HUD */
 .hud-bar {
     display: flex;
     flex-wrap: wrap;
@@ -149,7 +252,7 @@ section[data-testid="stSidebar"] {
 }
 .swatch-color { width: 15px; height: 15px; border-radius: 4px; border: 1px solid rgba(0,0,0,0.15); }
 
-/* 전체 화면 성공/실패 스플래시 팝업 */
+/* 전체 화면 성공/실패 스플래시 */
 .splash-overlay {
     position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
     display: flex; flex-direction: column; justify-content: center; align-items: center;
@@ -160,7 +263,7 @@ section[data-testid="stSidebar"] {
 .splash-title { font-size: 3.8rem; font-weight: 900; margin-bottom: 10px; text-shadow: 0 4px 20px rgba(0,0,0,0.25); }
 .splash-sub { font-size: 1.35rem; font-weight: 600; }
 
-/* 💥 붕괴 SVG 전용 역동적 애니메이션 💥 */
+/* 붕괴 애니메이션 */
 @keyframes quakeShake {
     0%, 100% { transform: translate(0, 0) rotate(0deg); }
     15% { transform: translate(-6px, 2px) rotate(-1.5deg); }
@@ -192,22 +295,77 @@ section[data-testid="stSidebar"] {
 @keyframes fadeIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
 </style>
 
-<!-- 왼쪽 여백 도구들 (크기 다양) -->
-<div class="desk-item left-hammer">🔨</div>
-<div class="desk-item left-bolt">🔩</div>
-<div class="desk-item left-blueprint">📜</div>
-<div class="desk-item left-wrench">🔧</div>
-<div class="desk-item left-tape">📏</div>
-<div class="desk-item left-helmet">🪖</div>
-<div class="desk-item left-nut">⚙️</div>
+<!-- 1. 왼쪽: 실사풍 나무 망치 SVG -->
+<svg class="desk-svg svg-hammer" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="woodG" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#8D5524"/><stop offset="45%" stop-color="#C68642"/><stop offset="100%" stop-color="#704214"/>
+    </linearGradient>
+    <linearGradient id="steelG" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#E2E8F0"/><stop offset="50%" stop-color="#64748B"/><stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+  </defs>
+  <rect x="52" y="34" width="14" height="78" rx="6" fill="url(#woodG)"/>
+  <path d="M22,22 L76,22 C86,22 92,28 96,42 L84,42 C82,36 78,34 72,34 L22,34 Z" fill="url(#steelG)"/>
+  <rect x="16" y="19" width="10" height="18" rx="2" fill="#475569"/>
+</svg>
 
-<!-- 오른쪽 여백 도구들 (크기 다양) -->
-<div class="desk-item right-ruler">📐</div>
-<div class="desk-item right-pencil">✏️</div>
-<div class="desk-item right-saw">🪚</div>
-<div class="desk-item right-screw">🪛</div>
-<div class="desk-note note-right">📌 CHECK LIST<br>• 코팅 확인!<br>• 지붕 색상<br>• 창호 단열</div>
-<div class="desk-item right-coffee">☕</div>
+<!-- 2. 왼쪽: 말린 청사진(도면) SVG -->
+<svg class="desk-svg svg-blueprint" viewBox="0 0 120 90">
+  <rect x="10" y="24" width="96" height="44" rx="4" fill="#1D4ED8"/>
+  <rect x="10" y="24" width="96" height="14" rx="2" fill="#3B82F6"/>
+  <ellipse cx="106" cy="46" rx="8" ry="22" fill="#EFF6FF" stroke="#1E3A8A" stroke-width="2"/>
+  <ellipse cx="106" cy="46" rx="4" ry="11" fill="#1E40AF"/>
+  <rect x="54" y="22" width="6" height="48" fill="#DC2626"/>
+</svg>
+
+<!-- 3. 왼쪽: 실사풍 스패너(렌치) SVG -->
+<svg class="desk-svg svg-wrench" viewBox="0 0 120 60">
+  <defs>
+    <linearGradient id="metalW" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#F1F5F9"/><stop offset="50%" stop-color="#94A3B8"/><stop offset="100%" stop-color="#475569"/>
+    </linearGradient>
+  </defs>
+  <path d="M28,22 L88,22 L88,38 L28,38 Z" fill="url(#metalW)"/>
+  <circle cx="24" cy="30" r="16" fill="url(#metalW)"/>
+  <polygon points="8,24 24,24 24,36 8,36" fill="#ebe0cf"/>
+  <circle cx="96" cy="30" r="14" fill="url(#metalW)"/>
+  <circle cx="96" cy="30" r="6" fill="#ebe0cf"/>
+</svg>
+
+<!-- 4. 오른쪽: 반투명 아크릴 삼각자 SVG -->
+<svg class="desk-svg svg-ruler" viewBox="0 0 120 120">
+  <polygon points="10,110 110,110 10,10" fill="rgba(255, 255, 255, 0.58)" stroke="#94A3B8" stroke-width="2"/>
+  <polygon points="28,92 68,92 28,52" fill="#ebe0cf" stroke="#CBD5E1" stroke-width="1.5"/>
+  <g stroke="#475569" stroke-width="1.2">
+    <line x1="20" y1="110" x2="20" y2="103"/><line x1="30" y1="110" x2="30" y2="105"/>
+    <line x1="40" y1="110" x2="40" y2="103"/><line x1="50" y1="110" x2="50" y2="105"/>
+    <line x1="60" y1="110" x2="60" y2="103"/><line x1="70" y1="110" x2="70" y2="105"/>
+    <line x1="80" y1="110" x2="80" y2="103"/><line x1="90" y1="110" x2="90" y2="105"/>
+  </g>
+</svg>
+
+<!-- 5. 오른쪽: 실사풍 노란 육각 연필 SVG -->
+<svg class="desk-svg svg-pencil" viewBox="0 0 120 30">
+  <rect x="20" y="9" width="76" height="12" fill="#F59E0B"/>
+  <rect x="20" y="9" width="76" height="4" fill="#FCD34D"/>
+  <rect x="20" y="17" width="76" height="4" fill="#D97706"/>
+  <polygon points="96,9 114,15 96,21" fill="#FDE68A"/>
+  <polygon points="108,13 114,15 108,17" fill="#1F2937"/>
+  <rect x="13" y="9" width="7" height="12" fill="#CBD5E1"/>
+  <rect x="4" y="9" width="9" height="12" rx="2" fill="#F472B6"/>
+</svg>
+
+<!-- 6. 오른쪽: 위에서 본 따뜻한 커피 머그잔 SVG -->
+<svg class="desk-svg svg-coffee" viewBox="0 0 110 110">
+  <rect x="76" y="45" width="22" height="16" rx="8" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="3"/>
+  <circle cx="50" cy="53" r="34" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="3"/>
+  <circle cx="50" cy="53" r="27" fill="#5C3A21"/>
+  <path d="M36,42 Q46,32 58,36" stroke="#8B5A2B" stroke-width="4" fill="none" stroke-linecap="round" opacity="0.6"/>
+  <circle cx="42" cy="48" r="2.5" fill="#A07246" opacity="0.5"/>
+</svg>
+
+<div class="desk-note">CHECK LIST<br>• 코팅 확인!<br>• 지붕 색상<br>• 창호 단열</div>
 """, unsafe_allow_html=True)
 
 # 3. 외장재 색상 및 질감 데이터
@@ -441,10 +599,11 @@ STAGES = {
     }
 }
 
-# 6. 동적 건축물 일러스트(SVG) 생성 함수 (지붕 색상 roof_color 반영!)
+# 6. 동적 건축물 일러스트(SVG) 생성 함수 (지붕 테두리 연동 + 귀여운 동물들!)
 def generate_building_svg(stage, material, roof, coating, roof_color="#334155", window=None, is_failed=False, fail_type=None):
     mat = MATERIAL_STYLES.get(material, MATERIAL_STYLES["노출 콘크리트"])
     stroke_color = mat["stroke"]
+    roof_border = darken_hex(roof_color, 0.65)
     pattern_def = get_material_pattern(material)
 
     is_coated = (coating != "무코팅 (자연 그대로)")
@@ -462,6 +621,7 @@ def generate_building_svg(stage, material, roof, coating, roof_color="#334155", 
         elif "접합" in window or "방탄" in window: win_color = "#93C5FD"
         elif "강화" in window: win_color = "#BAE6FD"
 
+    # 스테이지별 배경 + 귀여운 동물 친구들
     if stage == 1:
         bg_sky = ("#7DD3FC", "#E0F2FE")
         bg_art = (
@@ -470,6 +630,7 @@ def generate_building_svg(stage, material, roof, coating, roof_color="#334155", 
             '<ellipse cx="120" cy="205" rx="140" ry="38" fill="#86EFAC"/>'
             '<ellipse cx="300" cy="210" rx="140" ry="34" fill="#4ADE80"/>'
             '<rect x="52" y="170" width="8" height="32" fill="#78350F"/><circle cx="56" cy="158" r="18" fill="#16A34A"/>'
+            '<text x="315" y="216" font-size="22">🐕</text><text x="88" y="145" font-size="15">🦋</text>'
         )
     elif stage == 2:
         bg_sky = ("#0EA5E9", "#BAE6FD")
@@ -479,6 +640,7 @@ def generate_building_svg(stage, material, roof, coating, roof_color="#334155", 
             '<rect x="0" y="182" width="400" height="48" fill="#0284C7"/>'
             '<path d="M0 198 Q25 191 50 198 T100 198 T150 198 T200 198 T250 198 T300 198 T350 198 T400 198" stroke="#E0F2FE" stroke-width="2" fill="none" opacity="0.7"/>'
             '<rect x="65" y="185" width="270" height="45" fill="#D6D3D1"/>'
+            '<text x="78" y="218" font-size="18">🦀</text><text x="312" y="76" font-size="18">🕊️</text>'
         )
     elif stage == 3:
         bg_sky = ("#64748B", "#CBD5E1")
@@ -489,6 +651,7 @@ def generate_building_svg(stage, material, roof, coating, roof_color="#334155", 
             '<line x1="80" y1="20" x2="70" y2="55" stroke="#BEF264" stroke-width="2"/>'
             '<line x1="160" y1="15" x2="150" y2="50" stroke="#BEF264" stroke-width="2"/>'
             '<line x1="270" y1="25" x2="260" y2="60" stroke="#BEF264" stroke-width="2"/>'
+            '<text x="305" y="218" font-size="20">🐈</text><text x="72" y="216" font-size="16">🐦</text>'
         )
     elif stage == 4:
         bg_sky = ("#94A3B8", "#E2E8F0")
@@ -497,6 +660,7 @@ def generate_building_svg(stage, material, roof, coating, roof_color="#334155", 
             '<polygon points="225,195 320,68 400,195" fill="#475569"/><polygon points="295,102 320,68 345,102" fill="white"/>'
             '<rect x="0" y="188" width="400" height="42" fill="#F8FAFC"/>'
             '<circle cx="70" cy="40" r="4" fill="white"/><circle cx="240" cy="36" r="4.5" fill="white"/>'
+            '<text x="58" y="216" font-size="22">🦌</text><text x="315" y="217" font-size="20">🦊</text>'
         )
     elif stage == 5:
         bg_sky = ("#F59E0B", "#FEF3C7")
@@ -505,6 +669,7 @@ def generate_building_svg(stage, material, roof, coating, roof_color="#334155", 
             '<path d="M0 190 Q100 155 210 185 T400 175 L400 230 L0 230 Z" fill="#FCD34D"/>'
             '<rect x="52" y="156" width="8" height="36" rx="4" fill="#15803D"/>'
             '<path d="M52 170 Q42 170 42 160" stroke="#15803D" stroke-width="5" fill="none" stroke-linecap="round"/>'
+            '<text x="302" y="216" font-size="24">🐪</text><text x="82" y="218" font-size="16">🦎</text>'
         )
     elif stage == 6:
         bg_sky = ("#6B7280", "#D1D5DB")
@@ -513,6 +678,7 @@ def generate_building_svg(stage, material, roof, coating, roof_color="#334155", 
             '<rect x="330" y="90" width="46" height="100" fill="#4B5563" opacity="0.5"/>'
             '<rect x="0" y="188" width="400" height="42" fill="#374151"/>'
             '<path d="M40 208 L68 198 L95 212 L118 202" stroke="#111827" stroke-width="2.5" fill="none"/>'
+            '<text x="310" y="216" font-size="20">🐈‍⬛</text>'
         )
     elif stage == 7:
         bg_sky = ("#3B82F6", "#BFDBFE")
@@ -520,6 +686,7 @@ def generate_building_svg(stage, material, roof, coating, roof_color="#334155", 
             '<ellipse cx="100" cy="44" rx="42" ry="15" fill="#64748B" opacity="0.8"/>'
             '<rect x="0" y="182" width="400" height="48" fill="#1D4ED8"/>'
             '<path d="M0 198 Q25 190 50 198 T100 198 T150 198 T200 198 T250 198 T300 198 T350 198 T400 198" stroke="#93C5FD" stroke-width="2" fill="none"/>'
+            '<text x="58" y="212" font-size="20">🦆</text><text x="312" y="212" font-size="16">🦆</text>'
         )
     else:
         bg_sky = ("#0F172A", "#334155")
@@ -528,14 +695,16 @@ def generate_building_svg(stage, material, roof, coating, roof_color="#334155", 
             '<polygon points="0,192 55,112 118,192" fill="#E0F2FE" opacity="0.85"/>'
             '<polygon points="292,192 345,98 400,192" fill="#BAE6FD" opacity="0.85"/>'
             '<rect x="0" y="188" width="400" height="42" fill="#F8FAFC"/>'
+            '<text x="64" y="216" font-size="20">🐧</text><text x="308" y="216" font-size="22">🐻‍❄️</text>'
         )
 
+    # 지붕 색깔 + 테두리 색깔 연동!
     if "박공" in roof:
-        roof_svg = f'<polygon points="105,130 200,65 295,130" fill="{roof_color}" stroke="#1E293B" stroke-width="3"/>'
+        roof_svg = f'<polygon points="105,130 200,65 295,130" fill="{roof_color}" stroke="{roof_border}" stroke-width="3.5" stroke-linejoin="round"/>'
     elif "돔" in roof:
-        roof_svg = f'<path d="M 115 130 A 85 65 0 0 1 285 130 Z" fill="{roof_color}" stroke="#1E293B" stroke-width="3"/>'
+        roof_svg = f'<path d="M 115 130 A 85 65 0 0 1 285 130 Z" fill="{roof_color}" stroke="{roof_border}" stroke-width="3.5"/>'
     else:
-        roof_svg = f'<rect x="110" y="116" width="180" height="16" rx="2" fill="{roof_color}" stroke="#1E293B" stroke-width="2"/>'
+        roof_svg = f'<rect x="110" y="116" width="180" height="16" rx="2" fill="{roof_color}" stroke="{roof_border}" stroke-width="3"/>'
 
     building_body = (
         f'<rect x="120" y="130" width="160" height="90" fill="url(#wallPat)" stroke="{stroke_color}" stroke-width="3"/>'
@@ -554,7 +723,7 @@ def generate_building_svg(stage, material, roof, coating, roof_color="#334155", 
             building_body = (
                 f'<g style="animation: quakeShake 0.4s ease-out;">'
                 f'<polygon points="116,138 200,162 284,138 296,220 104,220" fill="url(#wallPat)" stroke="{stroke_color}" stroke-width="3"/>'
-                f'<polygon points="102,128 200,164 298,128 292,146 200,176 108,146" fill="{roof_color}" stroke="#1E293B" stroke-width="2"/>'
+                f'<polygon points="102,128 200,164 298,128 292,146 200,176 108,146" fill="{roof_color}" stroke="{roof_border}" stroke-width="2.5"/>'
                 f'<path d="M104,126 Q150,72 200,104 Q250,72 296,126 Q248,154 200,164 Q152,154 104,126 Z" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2" style="animation: snowCrush 0.8s ease-out forwards;"/>'
                 f'<path d="M150,172 L168,196 L154,220" stroke="#1F2937" stroke-width="3.5" fill="none"/>'
                 f'<path d="M248,168 L232,194 L250,220" stroke="#1F2937" stroke-width="3.5" fill="none"/>'
@@ -573,7 +742,7 @@ def generate_building_svg(stage, material, roof, coating, roof_color="#334155", 
                 f'<rect x="225" y="152" width="30" height="28" fill="{win_color}" stroke="#1E293B" stroke-width="2"/>'
                 f'</g>'
                 f'<rect x="165" y="192" width="24" height="16" fill="{mat["color"]}" transform="rotate(35,176,200)"/>'
-                f'<rect x="210" y="202" width="20" height="14" fill="{roof_color}" transform="rotate(-30,219,210)"/>'
+                f'<rect x="210" y="202" width="20" height="14" fill="{roof_color}" stroke="{roof_border}" transform="rotate(-30,219,210)"/>'
                 f'<circle cx="105" cy="210" r="22" fill="#E5E7EB" opacity="0.85"/>'
                 f'<circle cx="295" cy="212" r="26" fill="#D1D5DB" opacity="0.85"/>'
                 f'</g>'
@@ -745,6 +914,7 @@ st.markdown(f"""
 
 # 10. 화면 분기
 if st.session_state.page == "game_over":
+    play_sfx(is_success=False)
     st.markdown("""
     <div class="result-card-fail">
         <h1>💥 GAME OVER</h1>
@@ -759,6 +929,7 @@ if st.session_state.page == "game_over":
         st.rerun()
 
 elif st.session_state.page == "cleared":
+    play_sfx(is_success=True)
     st.balloons()
     st.markdown(f"""
     <div class="result-card-success">
@@ -775,6 +946,7 @@ elif st.session_state.page == "cleared":
 
 elif st.session_state.page == "result":
     res = st.session_state.last_result
+    play_sfx(is_success=res["success"])
     if res["success"]:
         st.markdown(f"""
         <div class="result-card-success">
@@ -863,6 +1035,7 @@ else:
             progress_bar.progress(percent, text=msg)
 
         success, headline, detail, pts, fail_type = evaluate_design(cur_stage, material, roof, coating, structure, window)
+        play_sfx(is_success=success)
 
         splash = st.empty()
         if success:
